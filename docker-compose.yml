@@ -1,0 +1,20 @@
+services:
+  discord-bot:
+    build: .
+    container_name: mc-discord-bot
+    restart: unless-stopped
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # damit der Bot das Pterodactyl-Panel auf dem Host erreicht
+    ports:
+      - "127.0.0.1:8090:8080"          # Webpanel, nur lokal – nach außen über "tailscale serve"
+    volumes:
+      # Ordner des Minecraft-Servers (MC_SERVER_DIR in der .env), nur lesend
+      - ${MC_SERVER_DIR:?MC_SERVER_DIR in der .env setzen}:/mc:ro
+      - ./data:/app/data
+    networks:
+      - pterodactyl_nw
+
+networks:
+  pterodactyl_nw:
+    external: true

@@ -1,0 +1,5 @@
+discord.py>=2.4,<3
+psutil>=5.9
+Pillow>=10.1
+numpy>=1.26
+tzdata>=2024.1

@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot-Panel</title>
+<style>
+:root{--bg:#1e1f22;--panel:#2b2d31;--panel2:#313338;--line:#3f4147;--ink:#dbdee1;--mute:#949ba4;--acc:#5865f2;--ok:#23a55a;--bad:#f23f43;--warn:#f0b232}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "gg sans","Noto Sans",system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;font-size:16px}
+textarea{resize:vertical;min-height:90px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);border-color:transparent}
+label{display:block;font-size:12px;font-weight:700;text-transform:none;color:var(--mute);margin:12px 0 4px}
+button{border:0;border-radius:6px;padding:10px 16px;min-height:42px;cursor:pointer;background:var(--panel2);font-weight:600}
+button.pri{background:var(--acc);color:#fff}button.ok{background:var(--ok);color:#fff}button.bad{background:var(--bad);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.hidden{display:none!important}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 200px}
+.check{display:flex;gap:8px;align-items:center;margin:10px 0;color:var(--ink);font-size:14px;font-weight:500}
+.check input{width:18px;height:18px}
+.muted{color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--panel2);border-left:4px solid var(--ok);padding:12px 16px;border-radius:6px;box-shadow:0 8px 24px #0008;max-width:92vw;z-index:9}
+#toast.err{border-color:var(--bad)}
+</style>
+</head>
+<body>
+
+<style>
+#login{min-height:100vh;display:grid;place-items:center;padding:16px}
+#login form{background:var(--panel);padding:28px;border-radius:10px;width:min(380px,100%)}
+#login h1{margin:0 0 4px;font-size:22px}
+</style>
+<section id="login" class="hidden">
+  <form id="loginForm">
+    <h1>Bot-Panel</h1>
+    <p class="muted">Nachrichten als Bot senden, bearbeiten und planen.</p>
+    <label for="pw">Passwort</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <p id="loginErr" class="muted" style="color:var(--bad)"></p>
+    <button class="pri" style="width:100%">Anmelden</button>
+  </form>
+</section>
+
+<style>
+header{display:flex;align-items:center;gap:12px;padding:10px max(3vw,12px);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header img{width:34px;height:34px;border-radius:50%}
+header b{font-size:16px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
+nav button{background:transparent;color:var(--mute);min-height:38px;padding:8px 12px;flex:none}
+nav button.on{background:var(--panel2);color:var(--ink)}
+main{max-width:1200px;margin:0 auto;padding:18px max(3vw,12px) 60px}
+.card{background:var(--panel);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 8px;font-size:17px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.banner{background:#5865f222;border:1px solid var(--acc);padding:10px 12px;border-radius:8px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.field{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
+.count{float:right;font-weight:400}
+@media(min-width:861px){#previewCard{position:sticky;top:76px}}
+</style>
+<div id="app" class="hidden">
+<header>
+  <img id="botAvatar" alt="">
+  <div><b id="botName">Bot</b><div class="muted" id="guildName"></div></div>
+  <nav>
+    <button data-tab="compose" class="on">Senden</button>
+    <button data-tab="edit">Bearbeiten</button>
+    <button data-tab="sched">Geplant</button>
+    <button data-tab="log">Protokoll</button>
+    <button data-tab="settings">⚙️ Einstellungen</button>
+    <button id="logout">Abmelden</button>
+  </nav>
+</header>
+<main>
+
+<section id="tab-compose">
+  <div id="editBanner" class="banner hidden">
+    <span>✏️ Du bearbeitest eine bestehende Nachricht.</span>
+    <a id="editLink" target="_blank" rel="noopener" style="color:#00a8fc">In Discord ansehen</a>
+    <button id="cancelEdit" style="margin-left:auto">Abbrechen</button>
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <label for="channel">Kanal</label>
+        <select id="channel"></select>
+        <label for="content">Text <span class="count" id="contentCount">0 / 2000</span></label>
+        <textarea id="content" maxlength="2000" placeholder="Nachricht … (Discord-Markdown, @everyone, <#kanal-id> funktionieren)"></textarea>
+        <label class="check"><input type="checkbox" id="mentions"> @everyone und Rollen-Erwähnungen wirklich anpingen</label>
+        <label class="check"><input type="checkbox" id="useEmbed"> Embed hinzufügen</label>
+      </div>
+
+      <div class="card hidden" id="embedCard">
+        <h2>Embed</h2>
+        <div class="row">
+          <div style="flex:0 0 70px"><label for="eColor">Farbe</label><input type="color" id="eColor" value="#5865f2" style="height:42px;padding:3px"></div>
+          <div class="grow"><label for="eAuthor">Autor (klein, oben)</label><input id="eAuthor" maxlength="256"></div>
+        </div>
+        <label for="eTitle">Titel</label><input id="eTitle" maxlength="256">
+        <label for="eUrl">Titel-Link (optional)</label><input id="eUrl" type="url" placeholder="https://…">
+        <label for="eDesc">Beschreibung <span class="count" id="descCount">0 / 4096</span></label>
+        <textarea id="eDesc" maxlength="4096" style="min-height:130px"></textarea>
+        <div class="row">
+          <div class="grow"><label for="eImage">Großes Bild (URL)</label><input id="eImage" type="url" placeholder="https://…"></div>
+          <div class="grow"><label for="eThumb">Kleines Bild rechts (URL)</label><input id="eThumb" type="url" placeholder="https://…"></div>
+        </div>
+        <label for="eFooter">Fußzeile</label><input id="eFooter" maxlength="2048">
+        <label class="check"><input type="checkbox" id="eTime"> Zeitstempel anzeigen</label>
+        <div id="fields"></div>
+        <button id="addField" style="margin-top:10px">+ Feld hinzufügen</button>
+      </div>
+
+      <div class="card">
+        <div id="schedBox">
+          <label for="when">Später senden (optional)</label>
+          <input id="when" type="datetime-local">
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="pri grow" id="sendBtn">Jetzt senden</button>
+          <button id="clearBtn">Leeren</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="previewCard">
+      <h2>Vorschau</h2>
+      <div id="preview"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.msg{display:flex;gap:12px;padding:8px 4px}
+.msg img.av{width:40px;height:40px;border-radius:50%;flex:none}
+.msg .name{font-weight:600}.msg .tag{background:var(--acc);color:#fff;font-size:10px;padding:1px 4px;border-radius:3px;margin-left:6px;vertical-align:2px}
+.msg .body{white-space:normal;overflow-wrap:anywhere}
+.emb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;background:var(--panel2);border-left:4px solid var(--acc);border-radius:4px;padding:10px 14px 14px 12px;margin-top:6px;max-width:520px}
+.emb .au{font-size:13px;font-weight:600}.emb .ti{font-weight:700}.emb .ti a{color:#00a8fc;text-decoration:none}
+.emb .de{font-size:14px}.emb .fl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.emb .f{grid-column:1/-1}.emb .f.in{grid-column:auto}.emb .f b{display:block;font-size:13px}
+.emb .im{grid-column:1/-1;max-width:100%;border-radius:4px;margin-top:6px}
+.emb .th{width:80px;height:80px;object-fit:cover;border-radius:4px;grid-row:1/4;grid-column:2}
+.emb .fo{grid-column:1/-1;font-size:12px;color:var(--mute);margin-top:4px}
+.md code{background:var(--bg);padding:1px 4px;border-radius:3px;font-size:13px}
+.md .q{border-left:4px solid var(--line);padding-left:8px;margin:2px 0}
+.md .h1{font-size:20px;font-weight:700}.md .h2{font-size:17px;font-weight:700}.md .h3{font-size:15px;font-weight:700}.md .sub{font-size:12px;color:var(--mute)}
+.md .men{background:#5865f24d;color:#c9cdfb;border-radius:3px;padding:0 2px}
+.md a{color:#00a8fc}
+</style>
+
+<section id="tab-edit" class="hidden">
+  <div class="card">
+    <h2>Nachrichten des Bots bearbeiten</h2>
+    <label for="editChannel">Kanal</label>
+    <select id="editChannel"></select>
+    <div id="editList" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<style>
+.item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
+.item .meta{font-size:12px;color:var(--mute);margin-bottom:4px}
+.item .row{margin-top:8px}
+</style>
+<section id="tab-sched" class="hidden">
+  <div class="card"><h2>Geplante Nachrichten</h2><div id="schedList"></div></div>
+</section>
+<section id="tab-log" class="hidden">
+  <div class="card"><h2>Protokoll</h2><p class="muted">Die letzten 100 Aktionen im Panel.</p><div id="logList"></div></div>
+</section>
+
+<style>
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px 16px}
+.sf .help{font-size:12px;color:var(--mute);margin-top:3px}
+.sf .warn{font-size:12px;color:var(--warn);margin-top:3px}
+.src{font-weight:400;font-size:11px;background:var(--panel2);color:var(--mute);border-radius:3px;padding:0 5px;margin-left:6px}
+.ptrow{display:flex;gap:8px;margin-top:6px;align-items:center}
+.ptrow input{flex:0 0 90px}.ptrow select{flex:1}
+.ann{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 12px}
+.ann .check{margin:6px 0}
+#saveBar{position:sticky;bottom:0;background:var(--panel);border-top:2px solid var(--acc);padding:12px 16px;border-radius:10px 10px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -8px 24px #0006;z-index:4}
+#saveBar span{flex:1 1 220px}
+#restartOverlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;text-align:center;padding:20px}
+#restartOverlay div{background:var(--panel);padding:24px 28px;border-radius:10px;max-width:420px}
+</style>
+<section id="tab-settings" class="hidden">
+  <div class="card">
+    <h2>Einstellungen</h2>
+    <p class="muted" style="margin:0">Alles, was bisher in der <code>.env</code> stand – außer Bot-Token, Server-ID und Panel-Passwort.
+    Gespeicherte Werte haben Vorrang vor der <code>.env</code> und greifen nach einem Neustart des Bots (dauert ca. 10 Sekunden).
+    <span class="src">.env</span> = Wert kommt noch aus der .env.</p>
+  </div>
+  <div id="settingsBox"><p class="muted">Lade …</p></div>
+  <div class="card">
+    <h2>Zurücksetzen</h2>
+    <p class="muted">Löscht alle im Panel gespeicherten Einstellungen. Danach gilt wieder nur die <code>.env</code>.</p>
+    <button class="bad" id="resetSettings">Panel-Einstellungen verwerfen</button>
+  </div>
+  <div id="saveBar" class="hidden">
+    <span id="saveMsg"></span>
+    <button id="saveSettings">Speichern</button>
+    <button class="pri" id="saveRestart">Speichern &amp; Bot neu starten</button>
+  </div>
+</section>
+</main>
+</div>
+<div id="restartOverlay" class="hidden"><div><h2 style="margin-top:0">🔄 Bot startet neu …</h2><p class="muted" id="restartMsg">Die Seite lädt automatisch neu, sobald er wieder da ist.</p></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me = null, channels = [], editing = null, fieldsData = [];
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Panel":"1"}, body:JSON.stringify(body)};
+  const r = await fetch(path, {credentials:"same-origin", ...opt});
+  let data = {};
+  try { data = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Bitte neu anmelden"); }
+  if (!r.ok) throw new Error(data.error || ("Fehler " + r.status));
+  return data;
+}
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = err ? "err" : "";
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "hidden", 4000);
+}
+const fmtTime = ts => new Date(ts * 1000).toLocaleString("de-DE", {dateStyle:"short", timeStyle:"short"});
+
+/* ---------- Markdown (vereinfacht wie Discord) ---------- */
+function inline(s) {
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>")
+       .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>")
+       .replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/~~(.+?)~~/g, "<s>$1</s>")
+       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+       .replace(/&lt;#(\d+)&gt;/g, (m, id) => '<span class="men">#' + esc((channels.find(c => c.id === id) || {}).name || "kanal") + "</span>")
+       .replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => '<span class="men">@' + esc(((me && me.roles) || []).find(r => r.id === id)?.name || "rolle") + "</span>")
+       .replace(/&lt;@!?(\d+)&gt;/g, '<span class="men">@nutzer</span>')
+       .replace(/@(everyone|here)/g, '<span class="men">@$1</span>');
+  return s;
+}
+function md(text) {
+  return '<div class="md">' + String(text || "").split("\n").map(l => {
+    if (l.startsWith("### ")) return '<div class="h3">' + inline(l.slice(4)) + "</div>";
+    if (l.startsWith("## ")) return '<div class="h2">' + inline(l.slice(3)) + "</div>";
+    if (l.startsWith("# ")) return '<div class="h1">' + inline(l.slice(2)) + "</div>";
+    if (l.startsWith("-# ")) return '<div class="sub">' + inline(l.slice(3)) + "</div>";
+    if (l.startsWith("> ")) return '<div class="q">' + inline(l.slice(2)) + "</div>";
+    if (/^[-*] /.test(l)) return "<div>• " + inline(l.slice(2)) + "</div>";
+    return "<div>" + (inline(l) || "&nbsp;") + "</div>";
+  }).join("") + "</div>";
+}
+
+/* ---------- Formular <-> Daten ---------- */
+function readEmbed() {
+  if (!$("#useEmbed").checked) return null;
+  return {color:$("#eColor").value, author:$("#eAuthor").value, title:$("#eTitle").value, url:$("#eUrl").value,
+          description:$("#eDesc").value, image:$("#eImage").value, thumbnail:$("#eThumb").value,
+          footer:$("#eFooter").value, timestamp:$("#eTime").checked, fields:fieldsData.map(f => ({...f}))};
+}
+function payload() { return {content:$("#content").value, mentions:$("#mentions").checked, embed:readEmbed()}; }
+function fill(p) {
+  $("#content").value = p.content || ""; $("#mentions").checked = !!p.mentions;
+  const e = p.embed;
+  $("#useEmbed").checked = !!e;
+  $("#eColor").value = (e && e.color) || "#5865f2"; $("#eAuthor").value = (e && e.author) || "";
+  $("#eTitle").value = (e && e.title) || ""; $("#eUrl").value = (e && e.url) || "";
+  $("#eDesc").value = (e && e.description) || ""; $("#eImage").value = (e && e.image) || "";
+  $("#eThumb").value = (e && e.thumbnail) || ""; $("#eFooter").value = (e && e.footer) || "";
+  $("#eTime").checked = !!(e && e.timestamp);
+  fieldsData = ((e && e.fields) || []).map(f => ({name:f.name || "", value:f.value || "", inline:!!f.inline}));
+  renderFields(); update();
+}
+function renderFields() {
+  $("#fields").innerHTML = fieldsData.map((f, i) => `
+    <div class="field">
+      <label>Feld ${i + 1} – Name</label><input data-i="${i}" data-k="name" maxlength="256" value="${esc(f.name)}">
+      <label>Inhalt</label><textarea data-i="${i}" data-k="value" maxlength="1024" style="min-height:60px">${esc(f.value)}</textarea>
+      <div class="row"><label class="check grow"><input type="checkbox" data-i="${i}" data-k="inline" ${f.inline ? "checked" : ""}> nebeneinander</label>
+      <button data-del="${i}" class="bad">Entfernen</button></div>
+    </div>`).join("");
+}
+
+function update() {
+  $("#contentCount").textContent = $("#content").value.length + " / 2000";
+  $("#descCount").textContent = $("#eDesc").value.length + " / 4096";
+  $("#embedCard").classList.toggle("hidden", !$("#useEmbed").checked);
+  $("#schedBox").classList.toggle("hidden", !!editing);
+  $("#sendBtn").textContent = editing ? "Änderungen speichern" : ($("#when").value ? "Planen" : "Jetzt senden");
+  const p = payload(), e = p.embed;
+  let h = "";
+  if (e) {
+    const fields = e.fields.filter(f => f.name || f.value);
+    h = `<div class="emb" style="border-left-color:${esc(e.color)}">
+      ${e.thumbnail ? `<img class="th" src="${esc(e.thumbnail)}" alt="">` : ""}
+      <div>${e.author ? `<div class="au">${esc(e.author)}</div>` : ""}
+      ${e.title ? `<div class="ti">${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${inline(e.title)}</a>` : inline(e.title)}</div>` : ""}
+      ${e.description ? `<div class="de">${md(e.description)}</div>` : ""}
+      ${fields.length ? `<div class="fl">${fields.map(f => `<div class="f ${f.inline ? "in" : ""}"><b>${inline(f.name)}</b>${md(f.value)}</div>`).join("")}</div>` : ""}</div>
+      ${e.image ? `<img class="im" src="${esc(e.image)}" alt="">` : ""}
+      ${(e.footer || e.timestamp) ? `<div class="fo">${esc(e.footer)}${e.footer && e.timestamp ? " • " : ""}${e.timestamp ? "Heute um " + new Date().toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) : ""}</div>` : ""}
+    </div>`;
+  }
+  $("#preview").innerHTML = (p.content || e) ? `<div class="msg"><img class="av" src="${esc(me ? me.avatar : "")}" alt="">
+    <div style="min-width:0;flex:1"><span class="name">${esc(me ? me.name : "Bot")}</span><span class="tag">APP</span>
+    <div class="body">${p.content ? md(p.content) : ""}</div>${h}</div></div>` : '<p class="muted">Schreib links etwas, dann erscheint hier die Vorschau.</p>';
+}
+
+/* ---------- Ansichten ---------- */
+function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#pw").focus(); }
+async function showApp() {
+  me = await api("/api/me");
+  channels = await api("/api/channels");
+  $("#botName").textContent = me.name; $("#botAvatar").src = me.avatar; $("#guildName").textContent = me.guild;
+  const opts = channels.map(c => `<option value="${c.id}">#${esc(c.name)}${c.category ? "  ·  " + esc(c.category) : ""}</option>`).join("");
+  $("#channel").innerHTML = opts; $("#editChannel").innerHTML = '<option value="">Kanal wählen …</option>' + opts;
+  try { const last = localStorage.getItem("panelChannel"); if (last && channels.some(c => c.id === last)) $("#channel").value = last; } catch (e) {}
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  update();
+}
+function tab(name) {
+  document.querySelectorAll("nav button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["compose", "edit", "sched", "log", "settings"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== name));
+  if (name === "sched") loadSched();
+  if (name === "log") loadLog();
+  if (name === "settings") loadSettings();
+}
+function msgItem(m, i) {
+  const text = m.content || (m.embed ? "[Embed] " + (m.embed.title || m.embed.description || "") : "");
+  return `<div class="item"><div class="meta">${fmtTime(m.created)}${m.attachments ? " · " + m.attachments + " Anhang" : ""}${m.auto ? " · <b style=\"color:var(--warn)\">" + esc(m.auto) + ", wird vom Bot automatisch überschrieben</b>" : ""}</div>
+    <div>${esc(text.slice(0, 160)) || '<span class="muted">(nur Anhang)</span>'}</div>
+    <div class="row"><button class="pri" data-edit="${i}">Bearbeiten</button><a href="${esc(m.url)}" target="_blank" rel="noopener" style="color:#00a8fc">In Discord öffnen</a></div></div>`;
+}
+async function loadEdit(more) {
+  const id = $("#editChannel").value; const box = $("#editList");
+  if (!id) { box.innerHTML = ""; window._msgs = []; return; }
+  if (!more) { window._msgs = []; window._next = null; box.innerHTML = '<p class="muted">Lade …</p>'; }
+  const btn = $("#moreMsgs"); if (btn) { btn.disabled = true; btn.textContent = "Lade …"; }
+  try {
+    const q = "/api/messages?channel=" + id + (more && window._next ? "&before=" + window._next : "");
+    const data = await api(q);
+    window._msgs = window._msgs.concat(data.items);
+    window._next = data.next;
+    box.innerHTML = (window._msgs.length ? window._msgs.map(msgItem).join("")
+        : '<p class="muted">In diesem Kanal gibt es keine Nachrichten des Bots.</p>')
+      + (data.next ? '<button id="moreMsgs" style="margin-top:12px;width:100%">Ältere Nachrichten laden</button>'
+                   : (window._msgs.length ? '<p class="muted" style="margin-top:10px">Das sind alle Nachrichten des Bots in diesem Kanal.</p>' : ""));
+  } catch (e) { if (!more) box.innerHTML = ""; toast(e.message, true); }
+}
+function startEdit(m) {
+  editing = {id:m.id, channel:$("#editChannel").value};
+  $("#channel").value = editing.channel; $("#channel").disabled = true;
+  $("#editLink").href = m.url; $("#editBanner").classList.remove("hidden");
+  $("#when").value = "";
+  fill({content:m.content, embed:m.embed, mentions:false});
+  tab("compose"); window.scrollTo(0, 0);
+}
+function stopEdit() {
+  editing = null; $("#channel").disabled = false; $("#editBanner").classList.add("hidden"); fill({}); update();
+}
+async function loadSched() {
+  const list = await api("/api/scheduled").catch(e => (toast(e.message, true), []));
+  $("#schedList").innerHTML = list.length ? list.map(s => `<div class="item"><div class="meta">⏰ ${fmtTime(s.at)} · #${esc(s.channel)} · von ${esc(s.who)}</div>
+    <div>${esc(s.preview)}</div><div class="row"><button class="bad" data-unsched="${esc(s.id)}">Löschen</button></div></div>`).join("")
+    : '<p class="muted">Keine geplanten Nachrichten.</p>';
+}
+async function loadLog() {
+  const list = await api("/api/log").catch(e => (toast(e.message, true), []));
+  $("#logList").innerHTML = list.length ? list.map(l => `<div class="item"><div class="meta">${fmtTime(l.t)} · ${esc(l.action)}${l.channel ? " · #" + esc(l.channel) : ""} · ${esc(l.who)}</div>
+    <div>${esc(l.preview)}</div>${l.error ? `<div style="color:var(--bad)">${esc(l.error)}</div>` : ""}
+    ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:#00a8fc">Ansehen</a>` : ""}</div>`).join("")
+    : '<p class="muted">Noch keine Einträge.</p>';
+}
+
+/* ---------- Ereignisse ---------- */
+$("#loginForm").addEventListener("submit", async ev => {
+  ev.preventDefault(); $("#loginErr").textContent = "";
+  try { await api("/api/login", {password:$("#pw").value}); $("#pw").value = ""; await showApp(); }
+  catch (e) { $("#loginErr").textContent = e.message; }
+});
+$("#logout").addEventListener("click", async () => { await api("/api/logout", {}).catch(() => {}); showLogin(); });
+document.querySelectorAll("nav button[data-tab]").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
+["#content", "#eColor", "#eAuthor", "#eTitle", "#eUrl", "#eDesc", "#eImage", "#eThumb", "#eFooter", "#when"].forEach(s => $(s).addEventListener("input", update));
+["#useEmbed", "#eTime", "#mentions"].forEach(s => $(s).addEventListener("change", update));
+$("#channel").addEventListener("change", () => { try { localStorage.setItem("panelChannel", $("#channel").value); } catch (e) {} });
+$("#addField").addEventListener("click", () => {
+  if (fieldsData.length >= 25) return toast("Maximal 25 Felder", true);
+  fieldsData.push({name:"", value:"", inline:false}); renderFields(); update();
+});
+$("#fields").addEventListener("input", ev => {
+  const t = ev.target, i = t.dataset.i; if (i === undefined) return;
+  fieldsData[i][t.dataset.k] = t.type === "checkbox" ? t.checked : t.value; update();
+});
+$("#fields").addEventListener("click", ev => {
+  const i = ev.target.dataset.del; if (i === undefined) return;
+  fieldsData.splice(Number(i), 1); renderFields(); update();
+});
+$("#clearBtn").addEventListener("click", () => { if (editing) stopEdit(); else { fill({}); $("#when").value = ""; update(); } });
+$("#cancelEdit").addEventListener("click", stopEdit);
+$("#editChannel").addEventListener("change", () => loadEdit(false));
+$("#editList").addEventListener("click", ev => {
+  if (ev.target.id === "moreMsgs") return loadEdit(true);
+  const i = ev.target.dataset.edit; if (i !== undefined) startEdit(window._msgs[i]);
+});
+$("#schedList").addEventListener("click", async ev => {
+  const id = ev.target.dataset.unsched; if (!id) return;
+  try { await api("/api/scheduled/delete", {id}); toast("Geplante Nachricht gelöscht"); loadSched(); } catch (e) { toast(e.message, true); }
+});
+$("#sendBtn").addEventListener("click", async () => {
+  const btn = $("#sendBtn"); btn.disabled = true;
+  try {
+    if (editing) {
+      await api("/api/edit", {channel_id:editing.channel, message_id:editing.id, payload:payload()});
+      toast("✅ Nachricht aktualisiert"); stopEdit();
+    } else {
+      const when = $("#when").value;
+      const body = {channel_id:$("#channel").value, payload:payload()};
+      if (when) body.at = Math.floor(new Date(when).getTime() / 1000);
+      await api("/api/send", body);
+      toast(when ? "⏰ Nachricht geplant" : "✅ Nachricht gesendet");
+      fill({}); $("#when").value = ""; update();
+    }
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+});
+
+
+/* ---------- Einstellungen ---------- */
+let S = null, draft = {}, secretsTyped = {};
+const isDirty = () => S && (Object.keys(secretsTyped).some(k => secretsTyped[k]) ||
+  Object.keys(draft).some(k => draft[k] !== S.values[k]));
+async function loadSettings() {
+  try { S = await api("/api/settings"); } catch (e) { $("#settingsBox").innerHTML = ""; return toast(e.message, true); }
+  draft = {}; secretsTyped = {};
+  for (const [k, v] of Object.entries(S.values)) if (typeof v === "string") draft[k] = v;
+  renderSettings(); saveBar();
+}
+function chanOpts(f, val) {
+  let h = `<option value="">${f.required ? "— bitte wählen —" : "— Standard / aus —"}</option>`, cat = null;
+  for (const c of S.channels) {
+    if (c.category !== cat) { if (cat !== null) h += "</optgroup>"; cat = c.category; h += `<optgroup label="${esc(cat || "Ohne Kategorie")}">`; }
+    h += `<option value="${c.id}" ${c.id === val ? "selected" : ""}>#${esc(c.name)}${c.ok ? "" : "  ⚠️ keine Rechte"}</option>`;
+  }
+  if (val && !S.channels.some(c => c.id === val)) h += `<option value="${esc(val)}" selected>Unbekannter Kanal (${esc(val)})</option>`;
+  return h + (cat !== null ? "</optgroup>" : "");
+}
+function roleOpts(val, empty) {
+  let h = `<option value="">${empty}</option>`;
+  for (const r of S.roles) h += `<option value="${r.id}" ${r.id === val ? "selected" : ""}>@${esc(r.name)}${r.assignable ? "" : "  (über der Bot-Rolle)"}</option>`;
+  if (val && !S.roles.some(r => r.id === val)) h += `<option value="${esc(val)}" selected>Unbekannte Rolle (${esc(val)})</option>`;
+  return h;
+}
+function fieldWarn(f, v) {
+  if (f.required && !v && f.type !== "secret") return "Pflichtfeld";
+  if (f.type === "channel" && v) {
+    const c = S.channels.find(c => c.id === v);
+    if (!c) return "Kanal nicht gefunden – gelöscht oder für den Bot unsichtbar.";
+    if (!c.ok) return "Dem Bot fehlen hier Rechte (Ansehen, Senden, Links einbetten).";
+    if (["ADMIN_CHANNEL_ID", "REPORT_CHANNEL_ID"].includes(f.key) && !c.threads) return "Bot darf hier keine Threads erstellen.";
+    if (f.key === "MAP_CHANNEL_ID" && !c.files) return "Bot darf hier keine Dateien anhängen.";
+  }
+  if (f.key === "LINKED_ROLE_ID" && v) {
+    const r = S.roles.find(r => r.id === v);
+    if (!S.manage_roles) return "Bot hat nicht das Recht „Rollen verwalten“.";
+    if (r && !r.assignable) return "Rolle steht über der Bot-Rolle – Bot kann sie nicht vergeben.";
+  }
+  if (f.type === "playtime_roles" && v) {
+    if (!S.manage_roles) return "Bot hat nicht das Recht „Rollen verwalten“.";
+    const bad = v.split(",").map(p => p.split(":")[1]).filter(id => { const r = S.roles.find(r => r.id === id); return r && !r.assignable; });
+    if (bad.length) return "Mindestens eine Rolle steht über der Bot-Rolle.";
+  }
+  return "";
+}
+function fieldHtml(f) {
+  const k = f.key, v = draft[k] ?? "", id = "set-" + k;
+  const sv = S.values[k];
+  const src = (f.type !== "secret" && sv && sv === v && !S.overrides.includes(k) && sv !== (f.default || "")) ? '<span class="src">.env</span>' : "";
+  let input;
+  switch (f.type) {
+    case "channel": input = `<select id="${id}" data-k="${k}">${chanOpts(f, v)}</select>`; break;
+    case "role": input = `<select id="${id}" data-k="${k}">${roleOpts(v, "— keine —")}</select>`; break;
+    case "bool": return `<div class="sf" style="grid-column:1/-1"><label class="check"><input type="checkbox" id="${id}" data-k="${k}" ${v === "true" ? "checked" : ""}> ${esc(f.label)}</label></div>`;
+    case "weekday": input = `<select id="${id}" data-k="${k}">${S.weekdays.map((d, i) => `<option value="${i}" ${String(i) === v ? "selected" : ""}>${d}</option>`).join("")}</select>`; break;
+    case "secret": {
+      const set = S.values[k] && S.values[k].set;
+      input = `<input id="${id}" type="password" autocomplete="new-password" data-k="${k}" data-secret="1" value="${esc(secretsTyped[k] || "")}" placeholder="${set ? "•••••• gespeichert – leer lassen zum Behalten" : "nicht gesetzt"}">`; break;
+    }
+    case "announce": {
+      const on = v.split(",");
+      return `<div class="sf" style="grid-column:1/-1"><label>${esc(f.label)}</label><div class="ann">${S.announce.map(([a, t]) =>
+        `<label class="check"><input type="checkbox" data-ann="${a}" ${on.includes(a) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div></div>`;
+    }
+    case "playtime_roles": {
+      const rows = v ? v.split(",").map(p => p.split(":")) : [];
+      return `<div class="sf" style="grid-column:1/-1"><label>${esc(f.label)}${src}</label>
+        <div id="ptRows">${rows.map(([h, r]) => `<div class="ptrow"><input type="number" min="1" step="1" value="${esc(h)}" aria-label="Stunden"><span class="muted">Std →</span>
+          <select aria-label="Rolle">${roleOpts(r, "— Rolle wählen —")}</select><button class="bad" data-ptdel title="Entfernen">✕</button></div>`).join("")}</div>
+        <button id="ptAdd" style="margin-top:8px">+ Stufe hinzufügen</button>
+        <div class="help">${esc(f.help || "")}</div>${(w => w ? `<div class="warn">⚠️ ${esc(w)}</div>` : "")(fieldWarn(f, v))}</div>`;
+    }
+    default: {
+      const t = f.type === "int" || f.type === "float" ? `type="number" step="${f.type === "float" ? "0.1" : "1"}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""}` : (f.type === "url" ? 'type="url" placeholder="http://…"' : 'type="text"');
+      input = `<input id="${id}" ${t} data-k="${k}" value="${esc(v)}" spellcheck="false">`;
+    }
+  }
+  const w = fieldWarn(f, v);
+  return `<div class="sf"><label for="${id}">${esc(f.label)}${f.required ? " *" : ""}${src}</label>${input}
+    ${f.help ? `<div class="help">${esc(f.help)}</div>` : ""}${w ? `<div class="warn">⚠️ ${esc(w)}</div>` : ""}
+    ${f.test ? `<button data-test="${f.test}" style="margin-top:6px">Verbindung testen</button>` : ""}</div>`;
+}
+function renderSettings() {
+  $("#settingsBox").innerHTML = S.schema.map(g => `<div class="card"><h2>${esc(g.title)}</h2>
+    ${g.help ? `<p class="muted" style="margin:0 0 4px">${esc(g.help)}</p>` : ""}
+    <div class="sgrid">${g.fields.map(fieldHtml).join("")}</div></div>`).join("");
+}
+function readPt() {
+  draft.PLAYTIME_ROLES = [...document.querySelectorAll("#ptRows .ptrow")].map(r => {
+    const h = r.querySelector("input").value.trim(), id = r.querySelector("select").value;
+    return h || id ? h + ":" + id : "";
+  }).filter(Boolean).join(",");
+}
+function saveBar() {
+  const dirty = isDirty();
+  $("#saveBar").classList.toggle("hidden", !dirty && !S.restart_needed);
+  $("#saveMsg").textContent = dirty ? "Ungespeicherte Änderungen" : "Gespeichert – greift nach einem Neustart des Bots.";
+  $("#saveSettings").classList.toggle("hidden", !dirty);
+  $("#saveRestart").textContent = dirty ? "Speichern & Bot neu starten" : "Bot jetzt neu starten";
+}
+function settingsPayload() {
+  const values = {...draft};
+  for (const [k, v] of Object.entries(secretsTyped)) if (v) values[k] = v;
+  return values;
+}
+async function saveSettings() {
+  if (!isDirty()) return true;
+  try {
+    const r = await api("/api/settings", {values:settingsPayload()});
+    toast(r.changed.length ? "💾 Gespeichert: " + r.changed.length + " Änderung(en)" : "Keine Änderungen");
+    await loadSettings(); return true;
+  } catch (e) { toast(e.message, true); return false; }
+}
+async function restartBot() {
+  await api("/api/restart", {});
+  $("#restartOverlay").classList.remove("hidden");
+  const start = Date.now();
+  await new Promise(r => setTimeout(r, 4000));
+  while (Date.now() - start < 120000) {
+    try {
+      const r = await fetch("/api/me", {credentials:"same-origin"});
+      if (r.ok || r.status === 401) { location.reload(); return; }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  $("#restartMsg").textContent = "Der Bot meldet sich nicht. Schau mit „docker compose logs -f“ nach, was los ist.";
+}
+const box = $("#settingsBox");
+box.addEventListener("input", ev => {
+  const t = ev.target;
+  if (t.closest("#ptRows")) readPt();
+  else if (t.dataset.secret) secretsTyped[t.dataset.k] = t.value;
+  else if (t.dataset.k && t.type !== "checkbox" && t.tagName !== "SELECT") draft[t.dataset.k] = t.value;
+  saveBar();
+});
+box.addEventListener("change", ev => {
+  const t = ev.target;
+  if (t.closest("#ptRows")) { readPt(); renderSettings(); }
+  else if (t.dataset.ann !== undefined) draft.ANNOUNCE = [...box.querySelectorAll("[data-ann]")].filter(c => c.checked).map(c => c.dataset.ann).join(",");
+  else if (t.dataset.k && t.type === "checkbox") draft[t.dataset.k] = t.checked ? "true" : "false";
+  else if (t.dataset.k && t.tagName === "SELECT") { draft[t.dataset.k] = t.value; renderSettings(); }
+  saveBar();
+});
+box.addEventListener("click", async ev => {
+  const t = ev.target;
+  if (t.id === "ptAdd") {
+    readPt(); draft.PLAYTIME_ROLES = (draft.PLAYTIME_ROLES ? draft.PLAYTIME_ROLES + "," : "") + ":";
+    renderSettings(); const rows = box.querySelectorAll("#ptRows .ptrow"); rows[rows.length - 1].querySelector("input").focus(); saveBar();
+  } else if (t.dataset.ptdel !== undefined) {
+    t.closest(".ptrow").remove(); readPt(); renderSettings(); saveBar();
+  } else if (t.dataset.test) {
+    t.disabled = true; const old = t.textContent; t.textContent = "Teste …";
+    try { const r = await api("/api/settings/test", {what:t.dataset.test, values:settingsPayload()}); toast("✅ " + r.message); }
+    catch (e) { toast("❌ " + e.message, true); }
+    t.disabled = false; t.textContent = old;
+  }
+});
+$("#saveSettings").addEventListener("click", saveSettings);
+$("#saveRestart").addEventListener("click", async () => { if (await saveSettings()) restartBot().catch(e => toast(e.message, true)); });
+$("#resetSettings").addEventListener("click", async () => {
+  if (!confirm("Alle im Panel gespeicherten Einstellungen löschen und wieder die .env verwenden?")) return;
+  try { await api("/api/settings/reset", {}); await restartBot(); } catch (e) { toast(e.message, true); }
+});
+window.addEventListener("beforeunload", ev => { if (isDirty()) { ev.preventDefault(); ev.returnValue = ""; } });
+
+api("/api/me").then(showApp).catch(showLogin);
+}
+</script>
+</body>
+</html>

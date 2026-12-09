@@ -1,0 +1,124 @@
+# Minecraft-Discord-Bot
+
+Sendet Infos von deinem Minecraft-Server in deinen Discord-Server.
+
+## Funktionen
+
+**Automatisch**
+- Live-Statusnachricht (wird jede Minute bearbeitet): online/offline, Spielerliste, TPS, Uptime, CPU/RAM vom Host, Weltgröße
+- Meldungen: Beitritt/Verlassen (mit Sitzungsdauer), Tode, Advancements, Serverstart, Herunterfahren, Absturz, „nicht erreichbar“
+- Spielzeit-Tracking pro Spieler
+- Wartungsmodus von *fiw admin utils*: Statusnachricht zeigt „🛠️ Wartungsarbeiten“ mit dem Wartungstext, Meldungen bei Beginn, Ende und Countdown
+- Optional: Chat-Brücke Minecraft ↔ Discord (`CHAT_CHANNEL_ID` setzen und im Developer Portal unter **Bot** den **Message Content Intent** einschalten)
+
+- Serverkarte (BlueMap): Draufsicht mit Spielermarkern im Karten-Kanal, alle 15 Min aktualisiert, mit Button zur Live-Karte
+
+- Webpanel: Nachrichten und Embeds als Bot senden, bearbeiten und planen (Zugriff über Tailscale)
+
+**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`
+**Admin-Befehle:** `/befehl`, `/whitelist`, `/say`
+
+## Einrichtung
+
+### 1. Bot in Discord anlegen
+1. https://discord.com/developers/applications → **New Application** → Namen vergeben
+2. Links **Bot** → **Reset Token** → Token kopieren (geheim halten!)
+3. Links **OAuth2 → URL Generator**: Scopes `bot` + `applications.commands`, Rechte *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*
+4. Generierte URL öffnen und den Bot zu deinem Server einladen
+
+Privileged Intents brauchst du nur für die Chat-Brücke: dann **Message Content Intent** einschalten. Für die Warnung „Server offline“ an Chatnachrichten zusätzlich das Recht *Add Reactions* vergeben.
+
+### 2. IDs kopieren
+In Discord: Einstellungen → Erweitert → **Entwicklermodus** an. Danach Rechtsklick auf Server, Kanal bzw. Rolle → **ID kopieren**.
+
+### 3. Auf dem Server
+```bash
+# Ordner neben deine docker-compose.yml kopieren
+cd mc-discord-bot
+cp .env.example .env
+nano .env          # Token, IDs und RCON-Passwort eintragen
+chmod 600 .env
+```
+Dann den Dienst `discord-bot` aus `docker-compose.example.yml` in deine `docker-compose.yml` übernehmen und Pfade anpassen:
+- `./data:/mc:ro` muss auf **denselben Ordner** zeigen, der beim Minecraft-Container als `/data` eingebunden ist.
+- `RCON_HOST` in der `.env` = Name des Minecraft-Dienstes in der Compose-Datei (z. B. `mc`).
+
+```bash
+docker compose up -d --build discord-bot
+docker compose logs -f discord-bot
+```
+
+### RCON
+Beim Image `itzg/minecraft-server` ist RCON standardmäßig an; setz einfach `RCON_PASSWORD`.
+Ohne itzg in `server.properties`: `enable-rcon=true`, `rcon.password=...`, `rcon.port=25575`.
+**Port 25575 niemals im Router oder unter `ports:` freigeben.** Bot und Server reden über das interne Docker-Netz.
+
+## Anpassen
+- `ANNOUNCE` in der `.env`: Event-Typen entfernen, die nicht gemeldet werden sollen
+- `STATUS_CHANNEL_ID`: eigener Kanal (z. B. `#server-status`), am besten schreibgeschützt für Mitglieder
+- `ADMIN_ROLE_ID`: Rolle für Admin-Befehle. In Discord unter Servereinstellungen → Integrationen → Bot kannst du außerdem festlegen, wer welche Befehle sieht.
+
+## Hinweise
+- Spielzeiten und die ID der Statusnachricht liegen in `mc-discord-bot/data/state.json`.
+- Todesnachrichten werden über das englische Server-Log erkannt. Exotische Mod-Todesarten können fehlen.
+- `/tps` nutzt den Vanilla-Befehl `tick query`.
+
+## Webpanel über Tailscale
+1. `PANEL_PASSWORD` in der `.env` setzen (mind. 12 Zeichen) und `docker compose up -d --build`
+2. Tailscale auf dem Server: `curl -fsSL https://tailscale.com/install.sh | sh` und `sudo tailscale up`
+3. Im Tailscale-Adminbereich unter DNS **MagicDNS** und **HTTPS Certificates** aktivieren
+4. `sudo tailscale serve --bg 8090`
+5. Tailscale-App auf Handy/PC installieren, mit demselben Konto anmelden, Adresse `https://<servername>.<tailnet>.ts.net` öffnen
+
+Das Panel ist nur an 127.0.0.1 gebunden, also weder im Heimnetz noch über playit erreichbar.
+
+## Erweiterungen
+
+### Konto-Verknüpfung
+- `/verknuepfen NAME` gibt einen Code. Im Spiel auf Survival `!link CODE` in den Chat schreiben. Der Code gilt 10 Minuten.
+- `/entknuepfen` hebt die Verknüpfung auf. Admins: `/verknuepfung-setzen @nutzer NAME`.
+- Verknüpfte Spieler bekommen `LINKED_ROLE_ID` und je nach Spielzeit eine Rolle aus `PLAYTIME_ROLES` (Abgleich alle 10 Minuten und beim Join).
+- Schreibt jemand im Spiel `@Name` (Minecraft-Name eines verknüpften Spielers), wird die Person in Discord gepingt.
+- Der Bot braucht dafür das Recht **Rollen verwalten**, und seine Rolle muss **über** den vergebenen Rollen stehen.
+
+### Whitelist-Anfragen
+`/whitelist-anfrage NAME` postet eine Anfrage mit Knöpfen **Freischalten / Ablehnen** im Admin-Kanal. Die Person bekommt das Ergebnis per Direktnachricht.
+
+### Profile, Bestenlisten, Wochenrückblick
+- `/profil [spieler]`: Spielzeit, dabei seit, zuletzt online, Tode, Mobs, Advancements, Strecke, Abbau, Diamanten.
+- `/bestenliste KATEGORIE`: Top 10 für Spielzeit, Tode, Mobs, Diamanten, Strecke, Abbau, Sprünge, Advancements.
+- Wochenrückblick jeden `RECAP_DAY` um `RECAP_HOUR` Uhr. Der erste kommt eine Woche nach dem ersten Start. Vorschau für Admins: `/rueckblick`.
+
+### Server-Steuerung (Pterodactyl)
+- `/server` mit Status, Starten, Neustarten, Stoppen (mit Bestätigung) und Backup.
+- API-Schlüssel: Panel → Account (oben rechts) → **API Credentials** → neuen Schlüssel anlegen → als `PTERO_API_KEY` eintragen.
+- Nach einem Absturz startet der Bot den Server nach 60 Sekunden neu, falls Pterodactyl es nicht selbst tut (höchstens 3x pro Stunde). Der Auszug aus dem Crash-Report kommt in den Admin-Kanal.
+- Warnungen im Admin-Kanal bei dauerhaft niedrigen TPS oder vollem RAM, höchstens alle 30 Minuten.
+- Für Backups muss beim Server im Panel ein **Backup-Limit über 0** eingestellt sein.
+
+### Orte
+`/ort setzen NAME [x y z]` (ohne Koordinaten: die eigene Position im Spiel), `/ort liste`, `/ort loeschen NAME`. Orte erscheinen als blaue Rauten auf dem Kartenbild, und die Liste verlinkt auf die Stelle in der Live-Karte.
+
+### Meldungen
+Im Spiel `!report TEXT` schreiben: Im Report-Kanal entsteht ein Thread mit Position und Kartenlink, die Admin-Rolle wird gepingt.
+
+### Ledger
+`/ledger x z [y] [radius] [tage]` (nur Admins): Wer hat an dieser Stelle in den letzten Tagen etwas abgebaut, platziert oder aus Kisten genommen.
+
+### Wöchentlicher Mod-Bericht
+`tools/weekly-mod-report.sh` lässt Mod-Checker und Dependency-Checker laufen und schickt das Ergebnis per Webhook. Einrichtung steht oben in der Datei.
+
+## Einstellungen im Webpanel
+
+Im Panel gibt es den Reiter **⚙️ Einstellungen**. Dort lässt sich alles ändern, was früher in der `.env` stand:
+
+- Kanäle und Rollen werden aus Listen gewählt, du musst keine IDs mehr kopieren.
+- Das Panel warnt, wenn dem Bot in einem Kanal Rechte fehlen oder eine Rolle über der Bot-Rolle steht.
+- Für RCON, BlueMap und Pterodactyl gibt es je einen Knopf **Verbindung testen**. Er testet vor dem Speichern mit den eingegebenen Werten.
+- **Speichern & Bot neu starten**: Der Bot beendet sich und Docker startet ihn neu (`restart: unless-stopped`). Nach etwa 10 Sekunden lädt die Seite von selbst neu. Du bleibst dabei angemeldet.
+
+Die Werte liegen in `data/settings.json` (Rechte 600) und haben Vorrang vor der `.env`. Geheimnisse wie das RCON-Passwort oder den Ptero-API-Schlüssel schickt das Panel nie an den Browser zurück. Lässt du so ein Feld leer, bleibt der bisherige Wert.
+
+**Panel-Einstellungen verwerfen** löscht die Datei. Danach gilt wieder nur die `.env`.
+
+In der `.env` bleiben nur `DISCORD_TOKEN`, `GUILD_ID` und `PANEL_PASSWORD`. Die stehen dort bewusst: Ohne sie kann das Panel gar nicht erst starten.
