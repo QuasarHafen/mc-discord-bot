@@ -744,8 +744,9 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
             when = f"<t:{int(r['time'])}:f>" if r["time"] else "?"
             verb = LEDGER_ACTIONS.get(r["action"], r["action"])
             undo = " ↩️" if r["rolled_back"] else ""
-            lines.append(f"{when} · **{discord.utils.escape_markdown(str(r['who']))}** hat "
-                         f"`{r['object']}` {verb} ({r['x']} {r['y']} {r['z']}){undo}")
+            who = discord.utils.escape_markdown(str(r["who"]))
+            actor = f"**{who}** hat" if r.get("is_player", True) else f"*{who}* (kein Spieler):"
+            lines.append(f"{when} · {actor} `{r['object']}` {verb} ({r['x']} {r['y']} {r['z']}){undo}")
         e = discord.Embed(title=f"🔎 Ledger bei {x} {y if y is not None else '*'} {z}",
                           description="\n".join(lines)[:4000], color=0x34495E)
         e.set_footer(text=f"Umkreis {radius} · {tage} Tage · ↩️ = rückgängig gemacht")

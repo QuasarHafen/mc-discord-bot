@@ -5,6 +5,7 @@ Unterstützt zwei Speicherarten:
   und der Bot den Server-Ordner nur lesend eingebunden hat.
 - MySQL/MariaDB über die Erweiterung „Ledger Databases“: Zugangsdaten kommen aus config/ledger.toml.
   Der Bot liest nur (SELECT), schreibt nie."""
+import os
 import re
 import shutil
 import socket
@@ -53,24 +54,34 @@ def find_db(mc_dir: Path, world_name: str, override: str = "") -> Path | None:
     return None
 
 
-def _to_epoch(value) -> float | None:
-    """Ledger speichert Zeiten je nach Version als Zahl (ms/s) oder als Text."""
+def _to_epoch(value, naive_tz=timezone.utc) -> float | None:
+    """Ledger speichert Zeiten je nach Version als Zahl (ms/s) oder als Text.
+    Zeiten ohne Zeitzone werden als `naive_tz` gelesen (MariaDB: Ortszeit des Servers)."""
     if value is None:
         return None
     if isinstance(value, datetime):
-        return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp()
+        return (value if value.tzinfo else value.replace(tzinfo=naive_tz)).timestamp()
     if isinstance(value, (int, float)):
         return value / 1000 if value > 10_000_000_000 else float(value)
     text = str(value).strip().replace("T", " ").rstrip("Z")
     for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
         try:
-            return datetime.strptime(text[:26], fmt).replace(tzinfo=timezone.utc).timestamp()
+            return datetime.strptime(text[:26], fmt).replace(tzinfo=naive_tz).timestamp()
         except ValueError:
             continue
     try:
         return float(text)
     except ValueError:
         return None
+
+
+def _local_tz():
+    """Zeitzone des Servers (TIMEZONE aus den Einstellungen, Standard Europe/Berlin)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(os.getenv("TIMEZONE") or "Europe/Berlin")
+    except Exception:
+        return timezone.utc
 
 
 # ---------- MySQL/MariaDB ----------
@@ -114,6 +125,7 @@ def mysql_config(mc_dir: Path, host_override: str = "") -> dict | None:
 
 class _Sqlite:
     ph = "?"
+    naive_tz = timezone.utc
 
     def __init__(self, con):
         self.con = con
@@ -136,6 +148,7 @@ class _Mysql:
 
     def __init__(self, con):
         self.con = con
+        self.naive_tz = _local_tz()     # DATETIME-Spalten haben keine Zeitzone, Ledger schreibt Ortszeit
 
     def q(self, name):
         return f"`{name}`"
@@ -249,13 +262,18 @@ def _query(db, x, y, z, radius, since, limit) -> list[dict]:
     out = []
     for row in db.rows(sql, params):
         ax, ay, az, t, action, obj, old_obj, player, source, world, rolled = row
-        ts = _to_epoch(t)
+        ts = _to_epoch(t, db.naive_tz)
         if since and ts and ts < since:
             continue
+        act = str(action or "?").split(":")[-1]
+        new, old = str(obj or ""), str(old_obj or "")
+        # beim Abbauen ist der neue Zustand Luft -> den abgebauten Block zeigen
+        shown = old if (act == "block-break" or new.endswith("air")) and old and not old.endswith("air") else (new or old)
         out.append({"x": ax, "y": ay, "z": az, "time": ts,
-                    "action": str(action or "?").split(":")[-1],
-                    "object": str(obj or old_obj or "?").replace("minecraft:", ""),
+                    "action": act,
+                    "object": (shown or "?").replace("minecraft:", ""),
                     "who": player or (str(source).split(":")[-1] if source else "?"),
+                    "is_player": bool(player),
                     "world": str(world or "").replace("minecraft:", ""),
                     "rolled_back": bool(rolled)})
         if len(out) >= limit:
