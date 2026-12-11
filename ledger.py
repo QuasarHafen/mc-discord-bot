@@ -183,7 +183,7 @@ def query(src, x: int, y: int | None, z: int, radius: int = 3, since: float | No
             raise RuntimeError("Python-Paket pymysql fehlt – Bot neu bauen (docker compose up -d --build)")
         try:
             con = pymysql.connect(host=src["host"], port=src["port"], user=src["user"], password=src["password"],
-                                  database=src["database"], connect_timeout=8, read_timeout=20, charset="utf8mb4")
+                                  database=src["database"], connect_timeout=8, read_timeout=90, charset="utf8mb4")
         except pymysql.MySQLError as e:
             code = e.args[0] if e.args else ""
             hint = {1045: "Benutzer/Passwort aus ledger.toml abgelehnt",
@@ -237,11 +237,11 @@ def _query(db, x, y, z, radius, since, limit, action_filter=None, player_filter=
             if name_col:
                 joins.append(f"LEFT JOIN {db.q(tbl)} {alias} ON a.{col} = {alias}.id")
                 select.append(f"{alias}.{name_col}")
-                joined[alias] = f"{alias}.{name_col}"
+                joined[alias] = (db.q(tbl), name_col, col)
                 return
         select.append("NULL")
 
-    joined: dict[str, str] = {}
+    joined: dict[str, tuple] = {}
     join("action_id", ("ActionIdentifiers", "action_identifiers"), ("action_identifier", "identifier"), "ai")
     join("object_id", ("ObjectIdentifiers", "object_identifiers"), ("identifier",), "oi")
     join("old_object_id", ("ObjectIdentifiers", "object_identifiers"), ("identifier",), "oo")
@@ -256,22 +256,40 @@ def _query(db, x, y, z, radius, since, limit, action_filter=None, player_filter=
     if y is not None:
         where.append(f"a.y BETWEEN {ph} AND {ph}")
         params += [y - radius, y + radius]
+    # Filter über die IDs statt über die verknüpften Namen, damit MariaDB die Indizes
+    # der großen actions-Tabelle nutzen kann (sonst wird die ganze Tabelle gelesen)
+    def ids_for(alias, sql_cond, values):
+        tbl, name_col, col = joined[alias]
+        found = [r[0] for r in db.rows(f"SELECT id FROM {tbl} WHERE {sql_cond.format(c=name_col)}", values)]
+        return col, found
+
     if action_filter:
         if "ai" not in joined:
             raise RuntimeError("Filtern nach Aktion geht mit dieser Ledger-Datenbank nicht")
-        # Ledger speichert z. B. "item-remove" oder "ledger:item-remove"
-        names = list(action_filter) + [f"ledger:{a}" for a in action_filter]
-        where.append(f"{joined['ai']} IN ({', '.join([ph] * len(names))})")
-        params += names
+        names = list(action_filter) + [f"ledger:{a}" for a in action_filter]   # mit/ohne Namensraum
+        col, found = ids_for("ai", "{c} IN (" + ", ".join([ph] * len(names)) + ")", names)
+        if not found:
+            return []
+        where.append(f"a.{col} IN ({', '.join([ph] * len(found))})")
+        params += found
     if player_filter:
         if "p" not in joined:
             raise RuntimeError("Filtern nach Spieler geht mit dieser Ledger-Datenbank nicht")
-        where.append(f"LOWER({joined['p']}) = {ph}")
-        params.append(player_filter.lower())
+        col, found = ids_for("p", "LOWER({c}) = " + ph, [player_filter.lower()])
+        if not found:
+            raise RuntimeError(f"Spieler „{player_filter}“ kommt in Ledger nicht vor")
+        where.append(f"a.{col} IN ({', '.join([ph] * len(found))})")
+        params += found
+    # Zeitraum direkt in der Abfrage (MariaDB: DATETIME in Ortszeit). Bei SQLite ist das Format
+    # je nach Version Text oder Zahl, dort wird weiter unten in Python gefiltert.
+    if since and "time" in cols and isinstance(db, _Mysql):
+        where.append(f"a.time >= {ph}")
+        params.append(datetime.fromtimestamp(since, db.naive_tz).replace(tzinfo=None))
     order = "a.time DESC" if "time" in cols else "a.id DESC"
     sql = (f'SELECT {", ".join(select)} FROM {db.q(actions)} a {" ".join(joins)} '
            f'WHERE {" AND ".join(where)} ORDER BY {order} LIMIT {ph}')
-    params.append(limit * 20 if since else limit)
+    time_in_sql = since and "time" in cols and isinstance(db, _Mysql)
+    params.append(limit * 20 if since and not time_in_sql else limit)
 
     out = []
     for row in db.rows(sql, params):
