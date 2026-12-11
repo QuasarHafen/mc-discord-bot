@@ -21,6 +21,23 @@ CRASH_RE = re.compile(r"crash report has been saved|Considering it to be crashed
 DEATH_RE = re.compile(r"^(\w{1,16}) (.+)$")
 # "<Steve> hallo" bzw. "[Not Secure] <Steve> hallo"
 CHAT_RE = re.compile(r"^(?:\[Not Secure\] )?<(\w{1,16})> (.+)$")
+# Chat-Mods (ChatMod, Styled Chat, ...) schreiben ihr Format zusätzlich in die Nachricht:
+#   <QuasarHafen09> [Owner] QuasarHafen09 » !link ABC123
+# Ränge in [...] am Anfang, danach Name oder Spitzname und ein Trenner.
+RANKS = r"^(?:\[[^\]]{1,40}\]\s*)*"
+SEP = r"\s*(?:»|›|>>|->|:|\|)\s*"
+NICK_PREFIX_RE = re.compile(RANKS + r"[^\s»›:|]{1,32}\s*(?:»|›)\s*")
+
+
+def strip_chat_format(player: str, text: str) -> str:
+    """Entfernt das von Chat-Mods vorangestellte Format, z. B. "[Owner] Name » "."""
+    m = re.match(RANKS + re.escape(player) + SEP, text, re.I)
+    if m:
+        return text[m.end():].strip() or text
+    m = NICK_PREFIX_RE.match(text)      # Spitzname statt Spielername, nur mit »/›
+    if m:
+        return text[m.end():].strip() or text
+    return text
 
 # Anfänge der Vanilla-Todesnachrichten (nach dem Spielernamen)
 DEATH_WORDS = (
@@ -54,7 +71,7 @@ def parse_line(line: str, online: set[str]) -> Event | None:
     if thread != "Server thread" or level != "INFO":
         return None
     if (r := CHAT_RE.match(msg)):
-        return Event("chat", player=r.group(1), text=r.group(2))
+        return Event("chat", player=r.group(1), text=strip_chat_format(r.group(1), r.group(2)))
     if msg.startswith("<") or msg.startswith("["):   # Befehlsausgaben u. Ä.
         return None
 
