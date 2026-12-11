@@ -10,10 +10,36 @@ from pathlib import Path
 
 
 def find_db(mc_dir: Path, world_name: str, override: str = "") -> Path | None:
-    candidates = [Path(override)] if override else []
+    """Sucht die Ledger-Datenbank.
+
+    LEDGER_DB darf ein Pfad im Container (/mc/...), ein Pfad relativ zum Server-Ordner
+    (z. B. KrieseV2/ledger.sqlite) oder der Pfad auf dem Host (/var/lib/pterodactyl/volumes/<uuid>/...) sein.
+    Ohne Treffer wird der Server-Ordner nach ledger*.sqlite / ledger*.db durchsucht.
+    """
+    candidates: list[Path] = []
+    if override:
+        o = override.strip()
+        candidates.append(Path(o))
+        candidates.append(mc_dir / o.lstrip("/"))
+        if "/volumes/" in o:                       # Host-Pfad -> Pfad im Container
+            rest = o.split("/volumes/", 1)[1].split("/", 1)
+            if len(rest) == 2:
+                candidates.append(mc_dir / rest[1])
     candidates += [mc_dir / world_name / "ledger.sqlite", mc_dir / "ledger.sqlite",
                    mc_dir / "world" / "ledger.sqlite", mc_dir / "config" / "ledger" / "ledger.sqlite"]
-    return next((p for p in candidates if p.is_file()), None)
+    for p in candidates:
+        if p.is_file():
+            return p
+    # Notfall: höchstens drei Ebenen tief suchen (mods/ und Backups auslassen)
+    skip = {"mods", "libraries", "versions", "backups", "crash-reports", "logs", ".fabric", "automodpack"}
+    try:
+        for depth in range(4):
+            for p in sorted(mc_dir.glob("/".join(["*"] * depth + ["ledger*"]))):
+                if p.suffix in (".sqlite", ".db") and p.is_file() and not skip & set(p.relative_to(mc_dir).parts):
+                    return p
+    except OSError:
+        pass
+    return None
 
 
 def _to_epoch(value) -> float | None:
