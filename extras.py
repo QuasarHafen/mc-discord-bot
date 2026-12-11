@@ -463,7 +463,23 @@ class Extras:
 
     # ---------- Orte ----------
     def map_places(self) -> list[dict]:
-        return [p for p in self.store.data["places"].values() if p.get("dim", "overworld") == "overworld"]
+        return [p for p in self.store.data["places"].values()
+                if str(p.get("dim", "overworld")).replace("minecraft:", "") == "overworld"]
+
+    @staticmethod
+    def map_area_note(x: int, z: int) -> str:
+        """Hinweis, falls ein Ort außerhalb des Kartenausschnitts liegt."""
+        center, radius = os.getenv("MAP_CENTER", ""), int(float(os.getenv("MAP_RADIUS", "1500") or 1500))
+        if not center:
+            return ""
+        try:
+            cx, cz = (float(v) for v in center.split(","))
+        except ValueError:
+            return ""
+        if abs(x - cx) <= radius and abs(z - cz) <= radius:
+            return ""
+        return (f"\n⚠️ Der Ort liegt außerhalb des Kartenbilds (Ausschnitt: {radius} Blöcke um "
+                f"{int(cx)}, {int(cz)}). Er erscheint nur auf der Live-Karte-Verlinkung.")
 
 
 # ---------- Whitelist-Anfrage: dauerhafte Knöpfe ----------
@@ -498,13 +514,16 @@ class WhitelistButton(discord.ui.DynamicItem[discord.ui.Button],
         embed.color = 0x2ECC71 if approve else 0x95A5A6
         embed.add_field(name="Entscheidung", value=result, inline=False)
         await interaction.response.edit_message(embed=embed, view=None)
-        user = ex.bot.get_user(self.uid)
-        if user:
-            try:
-                await user.send(f"Deine Anfrage für **{self.name}** auf dem Minecraft-Server wurde "
-                                + ("**angenommen**. Viel Spaß! 🎉" if approve else "leider **abgelehnt**."))
-            except discord.HTTPException:
-                pass
+        # ohne Members-Intent ist der Nutzer oft nicht im Cache -> notfalls von Discord holen
+        try:
+            user = ex.bot.get_user(self.uid) or await ex.bot.fetch_user(self.uid)
+            await user.send(f"Deine Anfrage für **{self.name}** auf dem Minecraft-Server wurde "
+                            + ("**angenommen**. Viel Spaß! 🎉" if approve else "leider **abgelehnt**."))
+        except discord.HTTPException as e:
+            log.info("Whitelist-DM an %s nicht möglich: %s", self.uid, e)
+            await interaction.followup.send(
+                f"ℹ️ <@{self.uid}> konnte keine Direktnachricht bekommen (DMs von Servermitgliedern sind "
+                "bei ihm/ihr wohl ausgeschaltet). Sag ihm/ihr bitte selbst Bescheid.", ephemeral=True)
 
 
 class ConfirmView(discord.ui.View):
@@ -760,7 +779,9 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
         coords = f"`{x} {places[key]['y']} {z}` ({dim})"
         await interaction.followup.send(f"📍 **{discord.utils.escape_markdown(name)}** gespeichert: "
                                         + (f"[{coords}]({link})" if link else coords)
-                                        + "\nEr erscheint beim nächsten Update auf dem Kartenbild.")
+                                        + (f"\nℹ️ Liegt in der Dimension **{dim}**, das Kartenbild zeigt nur die Oberwelt."
+                                           if dim != "overworld" else
+                                           (ex().map_area_note(x, z) or "\nEr erscheint beim nächsten Update auf dem Kartenbild.")))
 
     @ort.command(name="liste", description="Alle gespeicherten Orte")
     async def ort_list(interaction: discord.Interaction):
