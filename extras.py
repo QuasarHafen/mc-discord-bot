@@ -76,6 +76,13 @@ LEDGER_ACTIONS = {
     "item-insert": "eingelegt", "item-remove": "entnommen", "item-pick-up": "aufgehoben",
     "item-drop": "fallen gelassen", "entity-kill": "getötet", "entity-change": "verändert",
 }
+LEDGER_FILTERS = {
+    "kisten": ("Kisten (eingelegt/entnommen)", ["item-insert", "item-remove"]),
+    "entnommen": ("Nur aus Kisten entnommen", ["item-remove"]),
+    "bloecke": ("Blöcke (abgebaut/platziert)", ["block-break", "block-place", "block-change"]),
+    "items": ("Items aufgehoben/fallen gelassen", ["item-pick-up", "item-drop"]),
+    "kills": ("Getötete Tiere/Mobs", ["entity-kill"]),
+}
 MEDALS = ["🥇", "🥈", "🥉"] + ["▫️"] * 7
 
 EXTRAS: "Extras | None" = None
@@ -723,21 +730,29 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
     # --- Ledger ---
     @tree.command(name="ledger", description="[Admin] Wer hat an dieser Stelle etwas verändert?")
     @app_commands.describe(x="X-Koordinate", y="Y-Koordinate (leer = alle Höhen)", z="Z-Koordinate",
-                           radius="Umkreis in Blöcken (Standard 3)", tage="Wie viele Tage zurück (Standard 7)")
+                           radius="Umkreis in Blöcken (Standard 3)", tage="Wie viele Tage zurück (Standard 7)",
+                           art="Nur bestimmte Aktionen zeigen", spieler="Nur Aktionen dieses Spielers",
+                           anzahl="Wie viele Einträge (Standard 15)")
+    @app_commands.choices(art=[app_commands.Choice(name=n, value=v) for v, (n, _) in LEDGER_FILTERS.items()])
     @admin_only
     async def cmd_ledger(interaction: discord.Interaction, x: int, z: int, y: int | None = None,
-                         radius: app_commands.Range[int, 0, 20] = 3, tage: app_commands.Range[int, 1, 365] = 7):
+                         radius: app_commands.Range[int, 0, 20] = 3, tage: app_commands.Range[int, 1, 365] = 7,
+                         art: app_commands.Choice[str] | None = None, spieler: str | None = None,
+                         anzahl: app_commands.Range[int, 5, 30] = 15):
         await interaction.response.defer(ephemeral=True)
         db = ledger.find_source(ex().mc_dir, ex().world, LEDGER_DB, os.getenv("LEDGER_DB_HOST", ""))
         if not db:
             return await interaction.followup.send("Ledger-Datenbank nicht gefunden. Liegt sie woanders, trag den Pfad im "
                 "Bot-Panel unter Einstellungen → Minecraft-Server → „Pfad zur Ledger-Datenbank“ ein.", ephemeral=True)
         try:
-            rows = await asyncio.to_thread(ledger.query, db, x, y, z, radius, time.time() - tage * 86400)
+            filt = LEDGER_FILTERS[art.value][1] if art else None
+            rows = await asyncio.to_thread(ledger.query, db, x, y, z, radius, time.time() - tage * 86400,
+                                           anzahl, filt, spieler.strip() if spieler else None)
         except Exception as e:
             return await interaction.followup.send(f"❌ Ledger konnte nicht gelesen werden: {e}", ephemeral=True)
         if not rows:
-            return await interaction.followup.send(f"Keine Einträge im Umkreis von {radius} Blöcken in den "
+            extra = (f" für „{art.name}“" if art else "") + (f" von {spieler}" if spieler else "")
+            return await interaction.followup.send(f"Keine Einträge{extra} im Umkreis von {radius} Blöcken in den "
                                                    f"letzten {tage} Tagen.", ephemeral=True)
         lines = []
         for r in rows:
@@ -749,7 +764,9 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
             lines.append(f"{when} · {actor} `{r['object']}` {verb} ({r['x']} {r['y']} {r['z']}){undo}")
         e = discord.Embed(title=f"🔎 Ledger bei {x} {y if y is not None else '*'} {z}",
                           description="\n".join(lines)[:4000], color=0x34495E)
-        e.set_footer(text=f"Umkreis {radius} · {tage} Tage · ↩️ = rückgängig gemacht")
+        filters = (f" · {art.name}" if art else "") + (f" · Spieler {spieler}" if spieler else "")
+        more = " · ältere mit art/spieler eingrenzen" if len(rows) >= anzahl else ""
+        e.set_footer(text=f"Umkreis {radius} · {tage} Tage{filters} · ↩️ = rückgängig gemacht{more}")
         await interaction.followup.send(embed=e, ephemeral=True)
 
     # --- Orte ---

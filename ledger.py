@@ -174,7 +174,7 @@ def find_source(mc_dir: Path, world_name: str, override: str = "", mysql_host: s
 
 
 def query(src, x: int, y: int | None, z: int, radius: int = 3, since: float | None = None,
-          limit: int = 15) -> list[dict]:
+          limit: int = 15, action_filter: list[str] | None = None, player_filter: str | None = None) -> list[dict]:
     """Letzte Aktionen im Umkreis. Wirft RuntimeError mit Hinweis, wenn etwas nicht passt."""
     if isinstance(src, dict):
         try:
@@ -191,7 +191,7 @@ def query(src, x: int, y: int | None, z: int, radius: int = 3, since: float | No
                     2003: f"{src['host']}:{src['port']} nicht erreichbar (Firewall?)"}.get(code, str(e))
             raise RuntimeError(f"{src['kind']}: {hint}")
         try:
-            return _query(_Mysql(con), x, y, z, radius, since, limit)
+            return _query(_Mysql(con), x, y, z, radius, since, limit, action_filter, player_filter)
         finally:
             con.close()
 
@@ -205,12 +205,12 @@ def query(src, x: int, y: int | None, z: int, radius: int = 3, since: float | No
                 shutil.copy2(side, copy.with_name(copy.name + suffix))
         con = sqlite3.connect(copy)
         try:
-            return _query(_Sqlite(con), x, y, z, radius, since, limit)
+            return _query(_Sqlite(con), x, y, z, radius, since, limit, action_filter, player_filter)
         finally:
             con.close()
 
 
-def _query(db, x, y, z, radius, since, limit) -> list[dict]:
+def _query(db, x, y, z, radius, since, limit, action_filter=None, player_filter=None) -> list[dict]:
     all_tables = db.tables()
     lookup = {t.lower(): t for t in all_tables}
 
@@ -237,9 +237,11 @@ def _query(db, x, y, z, radius, since, limit) -> list[dict]:
             if name_col:
                 joins.append(f"LEFT JOIN {db.q(tbl)} {alias} ON a.{col} = {alias}.id")
                 select.append(f"{alias}.{name_col}")
+                joined[alias] = f"{alias}.{name_col}"
                 return
         select.append("NULL")
 
+    joined: dict[str, str] = {}
     join("action_id", ("ActionIdentifiers", "action_identifiers"), ("action_identifier", "identifier"), "ai")
     join("object_id", ("ObjectIdentifiers", "object_identifiers"), ("identifier",), "oi")
     join("old_object_id", ("ObjectIdentifiers", "object_identifiers"), ("identifier",), "oo")
@@ -254,10 +256,22 @@ def _query(db, x, y, z, radius, since, limit) -> list[dict]:
     if y is not None:
         where.append(f"a.y BETWEEN {ph} AND {ph}")
         params += [y - radius, y + radius]
+    if action_filter:
+        if "ai" not in joined:
+            raise RuntimeError("Filtern nach Aktion geht mit dieser Ledger-Datenbank nicht")
+        # Ledger speichert z. B. "item-remove" oder "ledger:item-remove"
+        names = list(action_filter) + [f"ledger:{a}" for a in action_filter]
+        where.append(f"{joined['ai']} IN ({', '.join([ph] * len(names))})")
+        params += names
+    if player_filter:
+        if "p" not in joined:
+            raise RuntimeError("Filtern nach Spieler geht mit dieser Ledger-Datenbank nicht")
+        where.append(f"LOWER({joined['p']}) = {ph}")
+        params.append(player_filter.lower())
     order = "a.time DESC" if "time" in cols else "a.id DESC"
     sql = (f'SELECT {", ".join(select)} FROM {db.q(actions)} a {" ".join(joins)} '
            f'WHERE {" AND ".join(where)} ORDER BY {order} LIMIT {ph}')
-    params.append(limit * 5 if since else limit)
+    params.append(limit * 20 if since else limit)
 
     out = []
     for row in db.rows(sql, params):
