@@ -746,10 +746,12 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
                 "Bot-Panel unter Einstellungen → Minecraft-Server → „Pfad zur Ledger-Datenbank“ ein.", ephemeral=True)
         try:
             filt = LEDGER_FILTERS[art.value][1] if art else None
-            rows = await asyncio.to_thread(ledger.query, db, x, y, z, radius, time.time() - tage * 86400,
-                                           anzahl, filt, spieler.strip() if spieler else None)
+            raw = await asyncio.to_thread(ledger.query, db, x, y, z, radius, time.time() - tage * 86400,
+                                          anzahl * 10, filt, spieler.strip() if spieler else None)
         except Exception as e:
             return await interaction.followup.send(f"❌ Ledger konnte nicht gelesen werden: {e}", ephemeral=True)
+        groups = ledger.group(raw)
+        rows = groups[:anzahl]
         if not rows:
             extra = (f" für „{art.name}“" if art else "") + (f" von {spieler}" if spieler else "")
             return await interaction.followup.send(f"Keine Einträge{extra} im Umkreis von {radius} Blöcken in den "
@@ -761,11 +763,13 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
             undo = " ↩️" if r["rolled_back"] else ""
             who = discord.utils.escape_markdown(str(r["who"]))
             actor = f"**{who}** hat" if r.get("is_player", True) else f"*{who}* (kein Spieler):"
-            lines.append(f"{when} · {actor} `{r['object']}` {verb} ({r['x']} {r['y']} {r['z']}){undo}")
+            count = f" **×{r['count']}**" if r["count"] > 1 else ""
+            where = f"{r['x']} {r['y']} {r['z']}" + (f" +{r['spots'] - 1} weitere Stellen" if r["spots"] > 1 else "")
+            lines.append(f"{when} · {actor} `{r['object']}`{count} {verb} ({where}){undo}")
         e = discord.Embed(title=f"🔎 Ledger bei {x} {y if y is not None else '*'} {z}",
                           description="\n".join(lines)[:4000], color=0x34495E)
         filters = (f" · {art.name}" if art else "") + (f" · Spieler {spieler}" if spieler else "")
-        more = " · ältere mit art/spieler eingrenzen" if len(rows) >= anzahl else ""
+        more = " · ältere mit art/spieler eingrenzen" if len(groups) > anzahl or len(raw) >= anzahl * 10 else ""
         e.set_footer(text=f"Umkreis {radius} · {tage} Tage{filters} · ↩️ = rückgängig gemacht{more}")
         await interaction.followup.send(embed=e, ephemeral=True)
 

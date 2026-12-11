@@ -311,3 +311,24 @@ def _query(db, x, y, z, radius, since, limit, action_filter=None, player_filter=
         if len(out) >= limit:
             break
     return out
+
+
+def group(rows: list[dict], gap: float = 120) -> list[dict]:
+    """Fasst aufeinanderfolgende gleiche Aktionen (gleicher Verursacher, gleiche Aktion, gleiches Item)
+    zusammen, wenn zwischen ihnen höchstens `gap` Sekunden liegen. Ergänzt "count", "first"/"last"
+    (Zeitspanne) und "spots" (Anzahl verschiedener Positionen)."""
+    out: list[dict] = []
+    for r in rows:
+        prev = out[-1] if out else None
+        if (prev and (prev["who"], prev["action"], prev["object"], prev["rolled_back"], prev["world"])
+                == (r["who"], r["action"], r["object"], r["rolled_back"], r["world"])
+                and prev["first"] and r["time"] and abs(prev["first"] - r["time"]) <= gap):
+            prev["count"] += 1
+            prev["first"] = r["time"]                 # Liste ist absteigend sortiert
+            prev["_spots"].add((r["x"], r["y"], r["z"]))
+            continue
+        g = dict(r, count=1, first=r["time"], last=r["time"], _spots={(r["x"], r["y"], r["z"])})
+        out.append(g)
+    for g in out:
+        g["spots"] = len(g.pop("_spots"))
+    return out
