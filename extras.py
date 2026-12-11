@@ -730,13 +730,13 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
     # --- Ledger ---
     @tree.command(name="ledger", description="[Admin] Wer hat an dieser Stelle etwas verändert?")
     @app_commands.describe(x="X-Koordinate", y="Y-Koordinate (leer = alle Höhen)", z="Z-Koordinate",
-                           radius="Umkreis in Blöcken (Standard 3)", tage="Wie viele Tage zurück (Standard 7)",
+                           radius="Umkreis in Blöcken (Standard 3, höchstens 256)", tage="Wie viele Tage zurück (Standard 7)",
                            art="Nur bestimmte Aktionen zeigen", spieler="Nur Aktionen dieses Spielers",
                            anzahl="Wie viele Einträge (Standard 15)")
     @app_commands.choices(art=[app_commands.Choice(name=n, value=v) for v, (n, _) in LEDGER_FILTERS.items()])
     @admin_only
     async def cmd_ledger(interaction: discord.Interaction, x: int, z: int, y: int | None = None,
-                         radius: app_commands.Range[int, 0, 20] = 3, tage: app_commands.Range[int, 1, 365] = 7,
+                         radius: app_commands.Range[int, 0, 256] = 3, tage: app_commands.Range[int, 1, 365] = 7,
                          art: app_commands.Choice[str] | None = None, spieler: str | None = None,
                          anzahl: app_commands.Range[int, 5, 30] = 15):
         await interaction.response.defer(ephemeral=True)
