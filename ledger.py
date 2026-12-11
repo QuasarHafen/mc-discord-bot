@@ -1,12 +1,23 @@
 """Liest die Datenbank der Mod Ledger (wer hat was wo abgebaut/platziert), ohne Discord-Abhängigkeit.
 
-Die Datenbank wird vor dem Lesen kopiert, weil der Server sie gleichzeitig benutzt und der
-Bot den Server-Ordner nur lesend eingebunden hat."""
+Unterstützt zwei Speicherarten:
+- SQLite (Standard): die Datei wird vor dem Lesen kopiert, weil der Server sie gleichzeitig benutzt
+  und der Bot den Server-Ordner nur lesend eingebunden hat.
+- MySQL/MariaDB über die Erweiterung „Ledger Databases“: Zugangsdaten kommen aus config/ledger.toml.
+  Der Bot liest nur (SELECT), schreibt nie."""
+import re
 import shutil
+import socket
 import sqlite3
+import struct
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
 
 
 def find_db(mc_dir: Path, world_name: str, override: str = "") -> Path | None:
@@ -46,6 +57,8 @@ def _to_epoch(value) -> float | None:
     """Ledger speichert Zeiten je nach Version als Zahl (ms/s) oder als Text."""
     if value is None:
         return None
+    if isinstance(value, datetime):
+        return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp()
     if isinstance(value, (int, float)):
         return value / 1000 if value > 10_000_000_000 else float(value)
     text = str(value).strip().replace("T", " ").rstrip("Z")
@@ -60,18 +73,116 @@ def _to_epoch(value) -> float | None:
         return None
 
 
-def _columns(con, table: str) -> set[str]:
-    return {r[1].lower() for r in con.execute(f'PRAGMA table_info("{table}")')}
+# ---------- MySQL/MariaDB ----------
+def _gateway() -> str | None:
+    """Standard-Gateway des Containers = der Docker-Host aus Sicht des Bots."""
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            f = line.split()
+            if f[1] == "00000000":
+                return socket.inet_ntoa(struct.pack("<L", int(f[2], 16)))
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
 
-def _table(con, *names: str) -> str | None:
-    tables = {r[0].lower(): r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    return next((tables[n.lower()] for n in names if n.lower() in tables), None)
+def mysql_config(mc_dir: Path, host_override: str = "") -> dict | None:
+    """Liest [database_extensions] aus config/ledger.toml. None, wenn Ledger SQLite nutzt."""
+    cfg_file = mc_dir / "config" / "ledger.toml"
+    if tomllib is None or not cfg_file.is_file():
+        return None
+    try:
+        data = tomllib.loads(cfg_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ext = data.get("database_extensions") or {}
+    kind = str(ext.get("database", "")).upper()
+    if kind not in ("MYSQL", "MARIADB"):
+        return None
+    url = str(ext.get("url", "")).strip()
+    # erlaubt: host:port/db, jdbc:mariadb://host:port/db?..., mysql://host/db
+    url = re.sub(r"^(jdbc:)?(mysql|mariadb)://", "", url).split("?", 1)[0]
+    hostport, _, dbname = url.partition("/")
+    host, _, port = hostport.partition(":")
+    host = host_override or host or "localhost"
+    if host in ("localhost", "127.0.0.1", "::1"):
+        # "localhost" meint den Host des Minecraft-Containers – im Bot-Container ist das das Gateway
+        host = _gateway() or host
+    return {"kind": kind, "host": host, "port": int(port or 3306), "database": dbname or "ledger",
+            "user": str(ext.get("username", "")), "password": str(ext.get("password", ""))}
 
 
-def query(db: Path, x: int, y: int | None, z: int, radius: int = 3, since: float | None = None,
+class _Sqlite:
+    ph = "?"
+
+    def __init__(self, con):
+        self.con = con
+
+    def q(self, name):
+        return f'"{name}"'
+
+    def tables(self):
+        return [r[0] for r in self.con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+
+    def columns(self, table):
+        return {r[1].lower() for r in self.con.execute(f'PRAGMA table_info("{table}")')}
+
+    def rows(self, sql, params):
+        return list(self.con.execute(sql, params))
+
+
+class _Mysql:
+    ph = "%s"
+
+    def __init__(self, con):
+        self.con = con
+
+    def q(self, name):
+        return f"`{name}`"
+
+    def _all(self, sql, params=()):
+        with self.con.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchall()
+
+    def tables(self):
+        return [r[0] for r in self._all("SHOW TABLES")]
+
+    def columns(self, table):
+        return {r[0].lower() for r in self._all(f"SHOW COLUMNS FROM `{table}`")}
+
+    def rows(self, sql, params):
+        return self._all(sql, params)
+
+
+def find_source(mc_dir: Path, world_name: str, override: str = "", mysql_host: str = ""):
+    """Path (SQLite), dict (MySQL/MariaDB) oder None."""
+    return mysql_config(mc_dir, mysql_host) or find_db(mc_dir, world_name, override)
+
+
+def query(src, x: int, y: int | None, z: int, radius: int = 3, since: float | None = None,
           limit: int = 15) -> list[dict]:
-    """Letzte Aktionen im Umkreis. Wirft RuntimeError mit Hinweis, wenn das Schema unbekannt ist."""
+    """Letzte Aktionen im Umkreis. Wirft RuntimeError mit Hinweis, wenn etwas nicht passt."""
+    if isinstance(src, dict):
+        try:
+            import pymysql
+        except ImportError:
+            raise RuntimeError("Python-Paket pymysql fehlt – Bot neu bauen (docker compose up -d --build)")
+        try:
+            con = pymysql.connect(host=src["host"], port=src["port"], user=src["user"], password=src["password"],
+                                  database=src["database"], connect_timeout=8, read_timeout=20, charset="utf8mb4")
+        except pymysql.MySQLError as e:
+            code = e.args[0] if e.args else ""
+            hint = {1045: "Benutzer/Passwort aus ledger.toml abgelehnt",
+                    1130: "Datenbank erlaubt keine Verbindung von der IP des Bots",
+                    2003: f"{src['host']}:{src['port']} nicht erreichbar (Firewall?)"}.get(code, str(e))
+            raise RuntimeError(f"{src['kind']}: {hint}")
+        try:
+            return _query(_Mysql(con), x, y, z, radius, since, limit)
+        finally:
+            con.close()
+
+    db = Path(src)
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "ledger.sqlite"
         shutil.copy2(db, copy)
@@ -81,17 +192,22 @@ def query(db: Path, x: int, y: int | None, z: int, radius: int = 3, since: float
                 shutil.copy2(side, copy.with_name(copy.name + suffix))
         con = sqlite3.connect(copy)
         try:
-            return _query(con, x, y, z, radius, since, limit)
+            return _query(_Sqlite(con), x, y, z, radius, since, limit)
         finally:
             con.close()
 
 
-def _query(con, x, y, z, radius, since, limit) -> list[dict]:
-    actions = _table(con, "actions")
+def _query(db, x, y, z, radius, since, limit) -> list[dict]:
+    all_tables = db.tables()
+    lookup = {t.lower(): t for t in all_tables}
+
+    def table(*names):
+        return next((lookup[n.lower()] for n in names if n.lower() in lookup), None)
+
+    actions = table("actions")
     if not actions:
-        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-        raise RuntimeError("Tabelle 'actions' nicht gefunden. Vorhanden: " + ", ".join(tables))
-    cols = _columns(con, actions)
+        raise RuntimeError("Tabelle 'actions' nicht gefunden. Vorhanden: " + ", ".join(all_tables))
+    cols = db.columns(actions)
     need = {"x", "y", "z"}
     if not need <= cols:
         raise RuntimeError(f"Unerwartete Spalten in {actions}: {', '.join(sorted(cols))}")
@@ -101,12 +217,12 @@ def _query(con, x, y, z, radius, since, limit) -> list[dict]:
     select.append("a.time" if "time" in cols else "NULL")
 
     def join(col, table_names, name_cols, alias):
-        tbl = _table(con, *table_names)
+        tbl = table(*table_names)
         if col in cols and tbl:
-            tcols = _columns(con, tbl)
+            tcols = db.columns(tbl)
             name_col = next((c for c in name_cols if c in tcols), None)
             if name_col:
-                joins.append(f'LEFT JOIN "{tbl}" {alias} ON a.{col} = {alias}.id')
+                joins.append(f"LEFT JOIN {db.q(tbl)} {alias} ON a.{col} = {alias}.id")
                 select.append(f"{alias}.{name_col}")
                 return
         select.append("NULL")
@@ -119,18 +235,19 @@ def _query(con, x, y, z, radius, since, limit) -> list[dict]:
     join("world_id", ("worlds",), ("identifier",), "w")
     select.append("a.rolled_back" if "rolled_back" in cols else "0")
 
-    where = ["a.x BETWEEN ? AND ?", "a.z BETWEEN ? AND ?"]
+    ph = db.ph
+    where = [f"a.x BETWEEN {ph} AND {ph}", f"a.z BETWEEN {ph} AND {ph}"]
     params: list = [x - radius, x + radius, z - radius, z + radius]
     if y is not None:
-        where.append("a.y BETWEEN ? AND ?")
+        where.append(f"a.y BETWEEN {ph} AND {ph}")
         params += [y - radius, y + radius]
     order = "a.time DESC" if "time" in cols else "a.id DESC"
-    sql = (f'SELECT {", ".join(select)} FROM "{actions}" a {" ".join(joins)} '
-           f'WHERE {" AND ".join(where)} ORDER BY {order} LIMIT ?')
+    sql = (f'SELECT {", ".join(select)} FROM {db.q(actions)} a {" ".join(joins)} '
+           f'WHERE {" AND ".join(where)} ORDER BY {order} LIMIT {ph}')
     params.append(limit * 5 if since else limit)
 
     out = []
-    for row in con.execute(sql, params):
+    for row in db.rows(sql, params):
         ax, ay, az, t, action, obj, old_obj, player, source, world, rolled = row
         ts = _to_epoch(t)
         if since and ts and ts < since:

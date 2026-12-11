@@ -728,11 +728,10 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
     async def cmd_ledger(interaction: discord.Interaction, x: int, z: int, y: int | None = None,
                          radius: app_commands.Range[int, 0, 20] = 3, tage: app_commands.Range[int, 1, 365] = 7):
         await interaction.response.defer(ephemeral=True)
-        db = ledger.find_db(ex().mc_dir, ex().world, LEDGER_DB)
+        db = ledger.find_source(ex().mc_dir, ex().world, LEDGER_DB, os.getenv("LEDGER_DB_HOST", ""))
         if not db:
-            return await interaction.followup.send("Ledger-Datenbank nicht gefunden. Liegt sie woanders, trag den Pfad im Bot-Panel unter "
-                "Einstellungen → Minecraft-Server → „Pfad zur Ledger-Datenbank“ ein. Nutzt Ledger eine "
-                "MySQL-/MariaDB-Datenbank statt SQLite, kann der Bot sie nicht lesen.", ephemeral=True)
+            return await interaction.followup.send("Ledger-Datenbank nicht gefunden. Liegt sie woanders, trag den Pfad im "
+                "Bot-Panel unter Einstellungen → Minecraft-Server → „Pfad zur Ledger-Datenbank“ ein.", ephemeral=True)
         try:
             rows = await asyncio.to_thread(ledger.query, db, x, y, z, radius, time.time() - tage * 86400)
         except Exception as e:

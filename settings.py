@@ -70,8 +70,10 @@ GROUPS = [
              help="Groß-/Kleinschreibung beachten, z. B. MeineWelt."),
         dict(key="MAINTENANCE_DIR", type="text", label="Ordner von fiw-admin-tools",
              default="config/fiw-admin"),
-        dict(key="LEDGER_DB", type="text", label="Pfad zur Ledger-Datenbank",
-             help="Leer = automatisch suchen."),
+        dict(key="LEDGER_DB", type="text", label="Pfad zur Ledger-Datenbank (SQLite)",
+             help="Leer = automatisch suchen. Bei MySQL/MariaDB nicht nötig, das steht in config/ledger.toml."),
+        dict(key="LEDGER_DB_HOST", type="text", label="MariaDB-Host für Ledger",
+             help="Nur falls der Bot die Datenbank unter einer anderen Adresse erreicht als der Server. Leer = aus ledger.toml."),
     ]),
     ("Karte (BlueMap)", "", [
         dict(key="BLUEMAP_URL", type="url", label="Interne BlueMap-Adresse", test="bluemap",
