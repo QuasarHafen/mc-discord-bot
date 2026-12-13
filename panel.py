@@ -82,6 +82,7 @@ class Panel:
             web.post("/api/logout", self.logout),
             web.get("/api/me", self.me),
             web.get("/api/status", self.status),
+            web.get("/api/members", self.members),
             web.get("/api/channels", self.channels),
             web.get("/api/messages", self.messages),
             web.post("/api/send", self.send),
@@ -196,10 +197,12 @@ class Panel:
     async def me(self, request):
         g = self.guild()
         user = self.bot.user
-        roles = [{"id": str(r.id), "name": r.name, "color": f"#{r.color.value:06x}" if r.color.value else ""}
-                 for r in g.roles]
+        roles = [{"id": str(r.id), "name": r.name, "color": f"#{r.color.value:06x}" if r.color.value else "",
+                  "mentionable": r.mentionable}
+                 for r in reversed(g.roles) if not r.is_default() and not r.is_bot_managed()]
         return web.json_response({"name": g.me.display_name, "avatar": user.display_avatar.url,
-                                  "guild": g.name, "who": self.who(request), "roles": roles})
+                                  "guild": g.name, "who": self.who(request), "roles": roles,
+                                  "can_ping_all": g.me.guild_permissions.mention_everyone})
 
     async def status(self, request):
         """Letzter Server-Status aus der Status-Schleife des Bots (wird ca. jede Minute erneuert)."""
@@ -211,6 +214,49 @@ class Panel:
             "mspt": info.get("mspt"), "at": info.get("at"),
             "scheduled": len(self.store.data.get("scheduled", [])),
         })
+
+    async def members(self, request):
+        """Mitglieder für @-Erwähnungen. Ohne Members-Intent kennt der Bot nicht alle Mitglieder,
+        daher: Discords Mitgliedersuche, verknüpfte Minecraft-Spieler und der Cache des Bots."""
+        g = self.guild()
+        q = request.query.get("q", "").strip().lower()[:32]
+        found: dict[int, dict] = {}
+
+        def add(uid, display, username, avatar, mc=None):
+            if uid not in found and len(found) < 15:
+                found[uid] = {"id": str(uid), "name": display, "user": username, "avatar": avatar, "mc": mc}
+
+        links = {v["discord"]: v["name"] for v in self.store.data.get("links", {}).values()}
+        for uid, mc in links.items():                       # verknüpfte Spieler zuerst
+            m = g.get_member(uid)
+            names = [mc.lower()] + ([m.display_name.lower(), m.name.lower()] if m else [])
+            if not q or any(n.startswith(q) or q in n for n in names):
+                if m:
+                    add(uid, m.display_name, m.name, m.display_avatar.url, mc)
+                else:
+                    add(uid, mc, "", "", mc)
+        if q:
+            try:                                            # Discord-Suche nach Name/Nickname
+                from discord.http import Route
+                res = await self.bot.http.request(
+                    Route("GET", "/guilds/{guild_id}/members/search", guild_id=g.id), params={"query": q, "limit": 10})
+                for d in res:
+                    u = d.get("user", {})
+                    uid = int(u["id"])
+                    if u.get("bot"):
+                        continue
+                    av = (f"https://cdn.discordapp.com/avatars/{uid}/{u['avatar']}.png?size=64" if u.get("avatar")
+                          else "https://cdn.discordapp.com/embed/avatars/0.png")
+                    add(uid, d.get("nick") or u.get("global_name") or u.get("username"), u.get("username", ""), av,
+                        links.get(uid))
+            except Exception as e:
+                log.debug("Mitgliedersuche nicht möglich: %s", e)
+        for m in g.members:                                 # was der Bot sonst kennt
+            if m.bot:
+                continue
+            if not q or m.display_name.lower().startswith(q) or m.name.lower().startswith(q):
+                add(m.id, m.display_name, m.name, m.display_avatar.url, links.get(m.id))
+        return web.json_response(list(found.values()))
 
     async def channels(self, request):
         g = self.guild()

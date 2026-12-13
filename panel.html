@@ -246,6 +246,35 @@ details.embed[open]>summary .chev{transform:rotate(180deg)}
 .md .men{background:#5865f24d;color:#c9cdfb;border-radius:3px;padding:0 2px;font-weight:500}
 .md a{color:var(--dc-link)}
 .dc-empty{color:var(--dc-mute);font-size:14px;text-align:center;padding:40px 10px}
+/* Auswahllisten mit Suche & Erwähnungs-Vorschläge */
+button.picker{width:100%;justify-content:flex-start;text-align:left;background:var(--bg);border:1px solid var(--line);font-weight:500;font-size:15px;min-height:40px;padding:8px 34px 8px 11px;gap:9px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239aa3ac' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.picker:hover{background-color:var(--bg);border-color:#4a525b}
+.picker[aria-expanded=true]{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-wash)}
+.picker .ph{color:var(--faint)}
+.picker .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker .hash{color:var(--faint);font-weight:700}
+.picker .sub{color:var(--warn);font-size:12px;margin-left:auto;white-space:nowrap}
+.rdot{width:10px;height:10px;border-radius:50%;flex:none;background:#99aab5}
+.pop{position:fixed;z-index:60;background:var(--raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 18px 44px #000b;display:flex;flex-direction:column;max-height:min(380px,60vh);overflow:hidden}
+.pop-search{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:11px 12px}
+.pop-search:focus{box-shadow:none;border-color:var(--line)}
+.pop-list{overflow:auto;padding:4px;overscroll-behavior:contain}
+.pop-g{font-size:12px;color:var(--faint);font-weight:600;padding:9px 10px 4px}
+.pop-i{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:14px;line-height:1.3}
+.pop-i.on{background:var(--acc-wash)}
+.pop-i.cur .lab{color:var(--acc-strong);font-weight:600}
+.pop-i .ic{width:22px;height:22px;flex:none;display:grid;place-items:center;color:var(--faint);font-weight:700;font-size:15px}
+.pop-i img{width:22px;height:22px;border-radius:50%;flex:none;background:var(--hover)}
+.pop-i .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop-i .sub{margin-left:auto;padding-left:8px;color:var(--faint);font-size:12px;white-space:nowrap}
+.pop-i .sub.bad{color:var(--warn)}
+.pop-empty{padding:14px 12px;color:var(--mute);font-size:14px}
+.pop-foot{border-top:1px solid var(--line);padding:7px 12px;font-size:12px;color:var(--faint)}
+.hint{font-size:13px;color:var(--faint);margin-top:6px}
+.hint kbd{opacity:1}
+.pingnote{font-size:13px;color:var(--warn);margin-top:8px}
+
 </style>
 
 <section id="tab-compose">
@@ -260,7 +289,7 @@ details.embed[open]>summary .chev{transform:rotate(180deg)}
     <div>
       <div class="panel">
         <div class="target">
-          <div><label class="lbl" for="channel">Kanal</label><select id="channel"></select></div>
+          <div><label class="lbl" for="channel">Kanal</label><select id="channel" data-pick="channel"></select></div>
           <button class="ghost" id="clearBtn" title="Alle Felder leeren">Leeren</button>
         </div>
 
@@ -279,14 +308,15 @@ details.embed[open]>summary .chev{transform:rotate(180deg)}
           <button data-line="- " title="Aufzählung">Liste</button>
           <span class="sep"></span>
           <button data-link title="Link einfügen">Link</button>
-          <button data-insert="@everyone" title="@everyone einfügen">@everyone</button>
-          <button data-chan title="Kanal-Erwähnung einfügen">#Kanal</button>
+          <button data-mention title="Kanal, Rolle oder Mitglied erwähnen">@ Erwähnen</button>
         </div>
         <textarea id="content" maxlength="2000" rows="6" placeholder="Was soll der Bot schreiben?"></textarea>
+        <div class="hint">Tippe <kbd>#</kbd> für Kanäle und <kbd>@</kbd> für Rollen und Mitglieder.</div>
 
         <div class="opts">
           <label class="switch"><input type="checkbox" id="mentions"><span class="track"></span>@everyone und Rollen wirklich anpingen</label>
         </div>
+        <div class="pingnote hidden" id="pingNote">Die Nachricht erwähnt @everyone, @here oder eine Rolle. Solange der Schalter aus ist, wird das nur angezeigt und niemand benachrichtigt.</div>
 
         <details class="embed" id="embedBox">
           <summary><span id="embedLabel">Embed anhängen</span><span class="small muted" id="embedHint">Titel, Bild, Felder</span><span class="chev">▾</span></summary>
@@ -348,7 +378,7 @@ details.embed[open]>summary .chev{transform:rotate(180deg)}
   <h1 class="page">Nachrichten bearbeiten</h1>
   <p class="lead">Jede Nachricht, die der Bot geschrieben hat, lässt sich hier ändern. Status und Kartenbild überschreibt der Bot regelmäßig selbst.</p>
   <div class="toolbar">
-    <div><label class="lbl" for="editChannel">Kanal</label><select id="editChannel"></select></div>
+    <div><label class="lbl" for="editChannel">Kanal</label><select id="editChannel" data-pick="channel"></select></div>
     <div><label class="lbl" for="editFilter">In geladenen Nachrichten suchen</label><input id="editFilter" type="search" placeholder="Text oder Titel"></div>
   </div>
   <div id="editList" class="mlist"></div>
@@ -388,12 +418,13 @@ details.embed[open]>summary .chev{transform:rotate(180deg)}
 <style>
 .settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start}
 .toc{position:sticky;top:16px;display:flex;flex-direction:column;gap:1px}
+#tocLinks{display:flex;flex-direction:column;gap:1px}
 .toc input{margin-bottom:12px}
 .toc a{color:var(--mute);text-decoration:none;font-size:14px;font-weight:550;padding:6px 10px;border-radius:var(--r-sm);display:flex;justify-content:space-between;gap:8px}
 .toc a:hover{background:var(--surface);color:var(--ink)}
 .toc a .n{color:var(--acc);font-size:12px;font-weight:700}
 .toc a .w{color:var(--warn);font-size:12px;font-weight:700}
-@media (max-width:980px){.settings{grid-template-columns:minmax(0,1fr)}.toc{position:static}.toc a{display:none}}
+@media (max-width:980px){.settings{grid-template-columns:minmax(0,1fr)}.toc{position:static}#tocLinks{display:none}}
 .sgroup{scroll-margin-top:16px}
 .sgroup+.sgroup{margin-top:16px}
 .sgroup>p{margin:0 0 6px;color:var(--mute);font-size:14px}
@@ -494,8 +525,9 @@ function inline(s) {
     .replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/~~(.+?)~~/g, "<s>$1</s>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/&lt;#(\d+)&gt;/g, (m, id) => '<span class="men">#' + esc(chanName(id)) + "</span>")
-    .replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => '<span class="men">@' + esc(((me && me.roles) || []).find(r => r.id === id)?.name || "rolle") + "</span>")
-    .replace(/&lt;@!?(\d+)&gt;/g, '<span class="men">@nutzer</span>')
+    .replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => { const r = ((me && me.roles) || []).find(r => r.id === id);
+        return r && r.color ? `<span class="men" style="color:${esc(r.color)};background:${esc(r.color)}26">@${esc(r.name)}</span>` : '<span class="men">@' + esc(r ? r.name : "unbekannte-rolle") + "</span>"; })
+    .replace(/&lt;@!?(\d+)&gt;/g, (m, id) => '<span class="men">@' + esc((users.get(id) || {}).name || "Nutzer") + "</span>")
     .replace(/@(everyone|here)/g, '<span class="men">@$1</span>');
 }
 function md(text) {
@@ -508,6 +540,218 @@ function md(text) {
     if (/^[-*] /.test(l)) return "<div>• " + inline(l.slice(2)) + "</div>";
     return "<div>" + (inline(l) || "&nbsp;") + "</div>";
   }).join("") + "</div>";
+}
+
+
+/* ---------- Auswahl-Popup: gemeinsam für Listen und Erwähnungen ---------- */
+const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function filterItems(items, q) {
+  q = norm(q).replace(/^[#@]/, "");
+  if (!q) return items;
+  const hits = items.filter(it => !it.empty && [it.label, it.sub, it.group, it.extra].some(v => norm(v).includes(q)));
+  return hits.sort((a, b) => (norm(b.label).startsWith(q) ? 1 : 0) - (norm(a.label).startsWith(q) ? 1 : 0));
+}
+const pop = {
+  el:null, list:null, input:null, foot:null, items:[], i:0, o:null,
+  init() {
+    this.el = document.createElement("div"); this.el.className = "pop hidden"; this.el.setAttribute("role", "dialog");
+    this.el.innerHTML = '<input class="pop-search" type="search" autocomplete="off" spellcheck="false"><div class="pop-list" role="listbox"></div><div class="pop-foot hidden"></div>';
+    document.body.append(this.el);
+    [this.input, this.list, this.foot] = this.el.children;
+    this.list.addEventListener("mousedown", ev => ev.preventDefault());
+    this.list.addEventListener("click", ev => { const n = ev.target.closest(".pop-i"); if (n) this.pick(+n.dataset.n); });
+    this.list.addEventListener("mousemove", ev => { const n = ev.target.closest(".pop-i"); if (n && +n.dataset.n !== this.i) { this.i = +n.dataset.n; this.mark(); } });
+    this.input.addEventListener("input", () => { this.i = 0; this.refresh(); });
+    this.input.addEventListener("keydown", ev => { if (this.key(ev)) ev.preventDefault(); });
+    document.addEventListener("mousedown", ev => { if (this.o && !this.el.contains(ev.target) && ev.target !== this.o.anchor && !(this.o.anchor && this.o.anchor.contains && this.o.anchor.contains(ev.target))) this.close(); });
+    window.addEventListener("resize", () => this.o && this.place());
+    document.addEventListener("scroll", ev => { if (this.o && !this.el.contains(ev.target)) this.place(); }, true);
+  },
+  isOpen(mode) { return !!this.o && (!mode || this.o.mode === mode); },
+  open(o) {
+    if (!this.el) this.init();
+    const same = this.o && this.o.mode === o.mode && this.o.anchor === o.anchor;
+    if (this.o && !same) this.close();
+    this.o = o;
+    if (!same) { this.i = 0; this.input.value = o.prefill || ""; }
+    this.input.classList.toggle("hidden", !o.search); this.input.placeholder = o.placeholder || "Suchen";
+    this.foot.classList.toggle("hidden", !o.foot); this.foot.textContent = o.foot || "";
+    this.el.classList.remove("hidden");
+    if (o.anchor && o.anchor.setAttribute) o.anchor.setAttribute("aria-expanded", "true");
+    this.refresh(same);
+    if (o.search && !same) this.input.focus();
+  },
+  refresh(keepSel) {
+    if (!this.o) return;
+    this.items = this.o.source(this.o.search ? this.input.value : "") || [];
+    if (keepSel !== true || this.i >= this.items.length) {
+      const cur = this.input.value ? -1 : this.items.findIndex(x => x.id === this.o.selected);
+      this.i = Math.max(0, cur);
+    }
+    this.place(); this.render(); this.place();
+  },
+  render() {
+    let h = "", g = null;
+    this.items.forEach((it, n) => {
+      if (it.group && it.group !== g) { g = it.group; h += `<div class="pop-g">${esc(g)}</div>`; }
+      const ic = it.avatar ? `<img src="${esc(it.avatar)}" alt="">` : it.kind === "role" || it.color != null ? `<span class="ic"><span class="rdot" style="background:${esc(it.color || "#99aab5")}"></span></span>` : `<span class="ic">${esc(it.icon || "")}</span>`;
+      h += `<div class="pop-i${n === this.i ? " on" : ""}${this.o.selected != null && it.id === this.o.selected ? " cur" : ""}" role="option" data-n="${n}" aria-selected="${n === this.i}">${ic}<span class="lab">${esc(it.label)}</span>${it.sub ? `<span class="sub${it.bad ? " bad" : ""}">${esc(it.sub)}</span>` : ""}</div>`;
+    });
+    this.list.innerHTML = h || `<div class="pop-empty">${esc(this.o.emptyText || "Nichts gefunden")}</div>`;
+    this.mark();
+  },
+  mark() {
+    const L = this.list;
+    L.querySelectorAll(".pop-i").forEach(n => {
+      const on = +n.dataset.n === this.i; n.classList.toggle("on", on); n.setAttribute("aria-selected", on);
+      if (on) {   // nur innerhalb der Liste scrollen, nie die Seite
+        if (n.offsetTop < L.scrollTop) L.scrollTop = n.offsetTop - 4;
+        else if (n.offsetTop + n.offsetHeight > L.scrollTop + L.clientHeight) L.scrollTop = n.offsetTop + n.offsetHeight - L.clientHeight + 4;
+      }
+    });
+  },
+  place() {
+    if (!this.o) return;
+    const r = this.o.rect ? this.o.rect() : this.o.anchor.getBoundingClientRect();
+    const w = Math.min(Math.max(this.o.width || r.width, 220), innerWidth - 16);
+    this.el.style.width = w + "px";
+    const h = this.el.offsetHeight, below = innerHeight - r.bottom, up = below < h + 12 && r.top > below;
+    this.el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+    this.el.style.top = (up ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px";
+  },
+  key(ev) {
+    if (!this.o) return false;
+    const n = this.items.length;
+    if (ev.key === "ArrowDown") { if (n) { this.i = (this.i + 1) % n; this.mark(); } return true; }
+    if (ev.key === "ArrowUp") { if (n) { this.i = (this.i - 1 + n) % n; this.mark(); } return true; }
+    if ((ev.key === "Enter" && !ev.ctrlKey && !ev.metaKey) || (ev.key === "Tab" && this.o.mode === "ac")) { if (n) { this.pick(this.i); return true; } return this.o.mode !== "ac"; }
+    if (ev.key === "Escape") { const a = this.o.anchor; this.close(); if (a && a.focus && this.o === null && a.tagName === "BUTTON") a.focus(); return true; }
+    return false;
+  },
+  pick(n) { const it = this.items[n]; if (!it || it.disabled) return; const cb = this.o.onPick; this.close(); cb(it); },
+  close() {
+    if (!this.o) return;
+    if (this.o.anchor && this.o.anchor.setAttribute) this.o.anchor.setAttribute("aria-expanded", "false");
+    this.o = null; this.el.classList.add("hidden");
+  },
+};
+
+/* Native <select> durch eine durchsuchbare Liste ersetzen; das <select> bleibt die Datenquelle */
+function selectItems(sel) {
+  return [...sel.options].map(o => ({
+    id:o.value, empty:!o.value, label:(o.dataset.label || o.textContent).replace(/^[#@]/, ""), icon:o.value ? (sel.dataset.pick === "role" ? "@" : sel.dataset.pick === "channel" ? "#" : "") : "",
+    color:sel.dataset.pick === "role" && o.value ? (o.dataset.color || "#99aab5") : null,
+    sub:o.dataset.sub || "", bad:!!o.dataset.sub, group:o.parentElement.tagName === "OPTGROUP" ? o.parentElement.label : "",
+  }));
+}
+function enhanceSelect(sel) {
+  if (sel._pick) return sel._pick.sync();
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "picker"; b.setAttribute("aria-haspopup", "listbox"); b.setAttribute("aria-expanded", "false");
+  if (sel.id) { b.id = sel.id + "-btn"; const l = document.querySelector(`label[for="${sel.id}"]`); if (l) l.htmlFor = b.id; }
+  if (sel.getAttribute("aria-label")) b.setAttribute("aria-label", sel.getAttribute("aria-label"));
+  sel.classList.add("sr"); sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true"); sel.after(b);
+  const sync = () => {
+    const o = sel.selectedOptions[0], kind = sel.dataset.pick;
+    b.disabled = sel.disabled;
+    if (!o) { b.innerHTML = '<span class="t ph">Auswählen</span>'; return; }
+    const label = (o.dataset.label || o.textContent).replace(/^[#@]/, "");
+    const lead = !o.value ? "" : kind === "channel" ? '<span class="hash">#</span>' : kind === "role" ? `<span class="rdot" style="background:${esc(o.dataset.color || "#99aab5")}"></span>` : "";
+    b.innerHTML = o.value ? `${lead}<span class="t">${esc(label)}</span>${o.dataset.sub ? `<span class="sub">${esc(o.dataset.sub)}</span>` : ""}` : `<span class="t ph">${esc(label)}</span>`;
+  };
+  const open = prefill => {
+    if (sel.disabled) return;
+    if (pop.isOpen() && pop.o.anchor === b) return pop.close();
+    const items = selectItems(sel);
+    pop.open({mode:"select", anchor:b, search:items.length > 8, prefill, selected:sel.value, placeholder:sel.dataset.pick === "role" ? "Rolle suchen" : sel.dataset.pick === "channel" ? "Kanal suchen" : "Suchen",
+      source:q => filterItems(items, q),
+      onPick:it => {
+        const id = b.id; sel.value = it.id; sync();
+        sel.dispatchEvent(new Event("change", {bubbles:true}));
+        setTimeout(() => { const nb = id && document.getElementById(id); (nb || b).focus(); }, 0);
+      }});
+  };
+  b.addEventListener("click", () => open(""));
+  let typed = "", typedAt = 0;
+  b.addEventListener("keydown", ev => {
+    const mine = pop.isOpen("select") && pop.o.anchor === b;
+    const letter = ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey && /\S/.test(ev.key);
+    if (mine) {
+      if (pop.key(ev)) { ev.preventDefault(); return; }
+      if (letter) {   // kurze Listen ohne Suchfeld: zum ersten passenden Eintrag springen
+        ev.preventDefault();
+        typed = (Date.now() - typedAt < 800 ? typed : "") + norm(ev.key); typedAt = Date.now();
+        const n = pop.items.findIndex(it => !it.empty && norm(it.label).startsWith(typed));
+        if (n >= 0) { pop.i = n; pop.mark(); }
+      }
+      return;
+    }
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); open(""); }
+    else if (letter && selectItems(sel).length > 8) { ev.preventDefault(); open(ev.key); }
+  });
+  sel._pick = {sync, button:b};
+  sync();
+}
+const syncPickers = () => $$("select").forEach(s => s._pick && s._pick.sync());
+
+/* ---------- Erwähnungen: # und @ wie in Discord ---------- */
+const users = new Map();          // id -> {id, name, user, avatar, mc}
+let usersAsked = new Set(), usersTimer = null;
+function fetchUsers(q) {
+  q = norm(q).slice(0, 32);
+  if (usersAsked.has(q)) return;
+  clearTimeout(usersTimer);
+  usersTimer = setTimeout(async () => {
+    usersAsked.add(q);
+    try {
+      const list = await api("/api/members?q=" + encodeURIComponent(q));
+      let added = false;
+      for (const u of list) { if (!users.has(u.id)) added = true; users.set(u.id, u); }
+      if (added && pop.isOpen() && pop.o.mode !== "select") pop.refresh(true);
+      if (added) update();
+    } catch (e) {}
+  }, q ? 180 : 0);
+}
+function mentionItems(trigger, q) {
+  if (trigger === "#") return filterItems(channels.map(c => ({kind:"channel", id:c.id, label:c.name, icon:"#", group:c.category || "Kanäle"})), q).slice(0, 40);
+  const special = [{kind:"special", id:"everyone", label:"everyone", icon:"@", sub:"alle im Server", group:"Alle"},
+                   {kind:"special", id:"here", label:"here", icon:"@", sub:"alle, die gerade online sind", group:"Alle"}];
+  const roles = ((me && me.roles) || []).filter(r => !r.everyone && !r.managed)
+    .map(r => ({kind:"role", id:r.id, label:r.name, color:r.color || "#99aab5", group:"Rollen"}));
+  const mem = [...users.values()].map(u => ({kind:"user", id:u.id, label:u.name, avatar:u.avatar || "", extra:(u.user || "") + " " + (u.mc || ""),
+    sub:u.mc && norm(u.mc) !== norm(u.name) ? "MC: " + u.mc : (u.user && u.user !== u.name ? "@" + u.user : ""), group:"Mitglieder"}));
+  return [...filterItems(special, q), ...filterItems(roles, q).slice(0, 15), ...filterItems(mem, q).slice(0, 15)];
+}
+const mentionText = it => it.kind === "channel" ? `<#${it.id}>` : it.kind === "role" ? `<@&${it.id}>` : it.kind === "user" ? `<@${it.id}>` : "@" + it.id;
+
+/* Position des Cursors im Textfeld (für das Vorschlags-Popup) */
+function caretRect(ta) {
+  const cs = getComputedStyle(ta), m = document.createElement("div");
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderLeftWidth", "boxSizing", "tabSize"]) m.style[p] = cs[p];
+  Object.assign(m.style, {position:"absolute", visibility:"hidden", whiteSpace:"pre-wrap", overflowWrap:"break-word", width:ta.clientWidth + parseFloat(cs.borderLeftWidth) * 2 + "px", left:"-9999px", top:"0"});
+  m.textContent = ta.value.slice(0, ta.selectionStart);
+  const sp = document.createElement("span"); sp.textContent = "​"; m.append(sp);
+  document.body.append(m);
+  const r = ta.getBoundingClientRect(), x = r.left + sp.offsetLeft - ta.scrollLeft, y = r.top + sp.offsetTop - ta.scrollTop;
+  const lh = parseFloat(cs.lineHeight) || 20; m.remove();
+  const top = Math.min(Math.max(y, r.top), r.bottom - lh);
+  return {left:x, right:x, top, bottom:top + lh, width:0, height:lh};
+}
+const MENTION_RE = /(^|[\s(>*_~])([#@])([^\s@#<>]{0,32})$/;
+function autocomplete(ta) {
+  const pos = ta.selectionStart;
+  const m = pos === ta.selectionEnd && ta.value.slice(0, pos).match(MENTION_RE);
+  if (!m) { if (pop.isOpen("ac")) pop.close(); return; }
+  const trig = m[2], q = m[3];
+  if (trig === "@") fetchUsers(q);
+  pop.open({mode:"ac", anchor:ta, rect:() => caretRect(ta), width:320, search:false,
+    source:() => mentionItems(trig, q), emptyText:trig === "#" ? "Kein Kanal passt" : "Keine Rolle und kein Mitglied passt",
+    foot:"Enter oder Tab einfügen, Esc schließen",
+    onPick:it => {
+      const start = ta.selectionStart - q.length - 1;
+      ta.setRangeText(mentionText(it) + " ", start, ta.selectionStart, "end");
+      ta.focus(); ta.dispatchEvent(new Event("input", {bubbles:true}));
+    }});
 }
 
 /* ---------- Statusleiste ---------- */
@@ -566,6 +810,9 @@ function update() {
   const later = $("#later").checked && $("#when").value;
   $("#sendBtn").innerHTML = (editing ? "Änderungen speichern" : later ? "Planen" : "Jetzt senden") + " <kbd>Strg ↵</kbd>";
   $("#previewChan").textContent = "# " + chanName($("#channel").value);
+  syncPickers();
+  const all = $("#content").value + "\n" + $("#eDesc").value + "\n" + fieldsData.map(f => f.value).join("\n");
+  $("#pingNote").classList.toggle("hidden", $("#mentions").checked || !/@everyone|@here|<@&\d+>/.test(all));
   $("#embedLabel").textContent = $("#useEmbed").checked ? "Embed wird mitgesendet" : "Embed anhängen";
   $("#embedHint").classList.toggle("hidden", $("#useEmbed").checked);
   const p = payload(), e = p.embed;
@@ -631,13 +878,12 @@ $(".tools").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.md) wrap(b.dataset.md);
   else if (b.dataset.line) linePrefix(b.dataset.line);
-  else if (b.dataset.insert != null) edit(() => [b.dataset.insert + " "]);
   else if (b.hasAttribute("data-link")) edit(sel => ["[" + (sel || "Linktext") + "](https://)", 1, 1 + (sel || "Linktext").length]);
-  else if (b.hasAttribute("data-chan")) {
-    const name = prompt("Welcher Kanal? (Name oder Anfang davon)"); if (!name) return;
-    const c = channels.find(c => c.name.toLowerCase().startsWith(name.toLowerCase().replace(/^#/, "")));
-    if (!c) return toast("Kein Kanal mit diesem Namen gefunden", true);
-    edit(() => [`<#${c.id}> `]);
+  else if (b.hasAttribute("data-mention")) {
+    pop.open({mode:"palette", anchor:b, width:340, search:true, placeholder:"Kanal, Rolle oder Mitglied suchen",
+      source:q => { fetchUsers(q); return [...mentionItems("@", q), ...mentionItems("#", q)]; },
+      foot:"↑↓ auswählen, Enter einfügen",
+      onPick:it => edit(() => [mentionText(it) + " "])});
   }
 });
 
@@ -651,13 +897,14 @@ async function showApp() {
   let opts = "", cat = null;
   for (const c of channels) {
     if (c.category !== cat) { if (cat !== null) opts += "</optgroup>"; cat = c.category; opts += `<optgroup label="${esc(cat || "Ohne Kategorie")}">`; }
-    opts += `<option value="${c.id}">#${esc(c.name)}</option>`;
+    opts += `<option value="${c.id}" data-label="${esc(c.name)}">#${esc(c.name)}</option>`;
   }
   if (cat !== null) opts += "</optgroup>";
   $("#channel").innerHTML = opts; $("#editChannel").innerHTML = '<option value="">Kanal wählen</option>' + opts;
   try { const last = localStorage.getItem("panelChannel"); if (last && channels.some(c => c.id === last)) { $("#channel").value = last; $("#editChannel").value = last; } } catch (e) {}
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
-  restoreDraft(); update(); loadStatus();
+  enhanceSelect($("#channel")); enhanceSelect($("#editChannel"));
+  restoreDraft(); update(); loadStatus(); fetchUsers("");
   const h = location.hash.slice(1); if (["compose", "edit", "sched", "log", "settings"].includes(h)) tab(h);
 }
 function tab(name) {
@@ -752,7 +999,15 @@ $("#loginForm").addEventListener("submit", async ev => {
 });
 $("#logout").addEventListener("click", async () => { await api("/api/logout", {}).catch(() => {}); showLogin(); });
 $$("nav button[data-tab]").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
-$("#tab-compose").addEventListener("input", ev => { if (!ev.target.closest("#fields")) update(); });
+$("#tab-compose").addEventListener("input", ev => {
+  if (ev.target.tagName === "TEXTAREA") autocomplete(ev.target);
+  if (!ev.target.closest("#fields")) update();
+});
+$("#tab-compose").addEventListener("keydown", ev => {
+  if (ev.target.tagName === "TEXTAREA" && pop.isOpen("ac") && pop.o.anchor === ev.target && pop.key(ev)) { ev.preventDefault(); ev.stopPropagation(); }
+}, true);
+$("#tab-compose").addEventListener("click", ev => { if (ev.target.tagName === "TEXTAREA") autocomplete(ev.target); });
+$("#tab-compose").addEventListener("focusout", ev => { if (ev.target.tagName === "TEXTAREA" && pop.isOpen("ac")) pop.close(); });
 ["#eTime", "#mentions", "#later"].forEach(s => $(s).addEventListener("change", () => {
   if (s === "#later" && $("#later").checked) { const w = $("#when"); setTimeout(() => { w.focus(); try { w.showPicker(); } catch (e) {} }, 0); }
   update();
@@ -847,7 +1102,7 @@ function chanOpts(f, val) {
   let h = `<option value="">${f.required ? "Bitte wählen" : "Standard oder aus"}</option>`, cat = null;
   for (const c of S.channels) {
     if (c.category !== cat) { if (cat !== null) h += "</optgroup>"; cat = c.category; h += `<optgroup label="${esc(cat || "Ohne Kategorie")}">`; }
-    h += `<option value="${c.id}" ${c.id === val ? "selected" : ""}>#${esc(c.name)}${c.ok ? "" : " (Bot fehlen Rechte)"}</option>`;
+    h += `<option value="${c.id}" data-label="${esc(c.name)}"${c.ok ? "" : ' data-sub="Bot fehlen Rechte"'} ${c.id === val ? "selected" : ""}>#${esc(c.name)}${c.ok ? "" : " (Bot fehlen Rechte)"}</option>`;
   }
   if (cat !== null) h += "</optgroup>";
   if (val && !S.channels.some(c => c.id === val)) h += `<option value="${esc(val)}" selected>Unbekannter Kanal ${esc(val)}</option>`;
@@ -855,7 +1110,7 @@ function chanOpts(f, val) {
 }
 function roleOpts(val, empty) {
   let h = `<option value="">${empty}</option>`;
-  for (const r of S.roles) h += `<option value="${r.id}" ${r.id === val ? "selected" : ""}>@${esc(r.name)}${r.assignable ? "" : " (über der Bot-Rolle)"}</option>`;
+  for (const r of S.roles) h += `<option value="${r.id}" data-label="${esc(r.name)}" data-color="${esc(r.color || "#99aab5")}"${r.assignable ? "" : ' data-sub="über der Bot-Rolle"'} ${r.id === val ? "selected" : ""}>@${esc(r.name)}${r.assignable ? "" : " (über der Bot-Rolle)"}</option>`;
   if (val && !S.roles.some(r => r.id === val)) h += `<option value="${esc(val)}" selected>Unbekannte Rolle ${esc(val)}</option>`;
   return h;
 }
@@ -889,8 +1144,8 @@ function fieldHtml(f) {
   const help = (f.help ? `<div class="help">${esc(f.help)}</div>` : "") + (w ? `<div class="warn">${esc(w)}</div>` : "");
   let input;
   switch (f.type) {
-    case "channel": input = `<select id="${id}" data-k="${k}">${chanOpts(f, v)}</select>`; break;
-    case "role": input = `<select id="${id}" data-k="${k}">${roleOpts(v, "Keine")}</select>`; break;
+    case "channel": input = `<select id="${id}" data-k="${k}" data-pick="channel">${chanOpts(f, v)}</select>`; break;
+    case "role": input = `<select id="${id}" data-k="${k}" data-pick="role">${roleOpts(v, "Keine")}</select>`; break;
     case "bool": return `<div class="${cls} wide" data-f="${esc(f.label.toLowerCase())}"><label class="switch"><input type="checkbox" id="${id}" data-k="${k}" ${v === "true" ? "checked" : ""}><span class="track"></span>${esc(f.label)}</label>${help}</div>`;
     case "weekday": input = `<select id="${id}" data-k="${k}">${S.weekdays.map((d, i) => `<option value="${i}" ${String(i) === v ? "selected" : ""}>${d}</option>`).join("")}</select>`; break;
     case "secret": {
@@ -906,7 +1161,7 @@ function fieldHtml(f) {
       const rows = v ? v.split(",").map(p => p.split(":")) : [];
       return `<div class="${cls} wide" data-f="${esc(f.label.toLowerCase())}"><label class="lbl">${esc(f.label)}${src}</label>
         <div id="ptRows">${rows.map(([h, r]) => `<div class="ptrow"><input type="number" min="1" step="1" value="${esc(h)}" aria-label="Ab Stunden"><span class="muted small">Std.</span>
-          <select aria-label="Rolle">${roleOpts(r, "Rolle wählen")}</select><button class="danger icon" data-ptdel title="Stufe entfernen" aria-label="Stufe entfernen">✕</button></div>`).join("")}</div>
+          <select aria-label="Rolle" data-pick="role">${roleOpts(r, "Rolle wählen")}</select><button class="danger icon" data-ptdel title="Stufe entfernen" aria-label="Stufe entfernen">✕</button></div>`).join("")}</div>
         <button class="ghost" id="ptAdd" style="margin-top:10px">Stufe hinzufügen</button>${help}</div>`;
     }
     default: {
@@ -920,13 +1175,16 @@ function renderSettings() {
   const y = window.scrollY;
   $("#settingsBox").innerHTML = S.schema.map((g, gi) => `<section class="panel sgroup" id="sg-${gi}"><h2>${esc(g.title)}</h2>
     ${g.help ? `<p>${esc(g.help)}</p>` : ""}<div class="sgrid">${g.fields.map(fieldHtml).join("")}</div></section>`).join("");
-  const q = ($("#setSearch") && $("#setSearch").value) || "";
-  $("#toc").innerHTML = `<input id="setSearch" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(q)}">` +
-    S.schema.map((g, gi) => {
-      const n = g.fields.filter(f => changed(f.key)).length, w = g.fields.filter(f => fieldWarn(f, draft[f.key] ?? "")).length;
-      return `<a href="#sg-${gi}" data-sg="${gi}">${esc(g.title)}${n ? `<span class="n">${n}</span>` : w ? `<span class="w">!</span>` : ""}</a>`;
-    }).join("");
+  renderToc();
+  $$("#settingsBox select").forEach(enhanceSelect);
   filterSettings(); window.scrollTo(0, y);
+}
+function renderToc() {
+  if (!$("#setSearch")) $("#toc").innerHTML = '<input id="setSearch" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen"><div id="tocLinks"></div>';
+  $("#tocLinks").innerHTML = S.schema.map((g, gi) => {
+    const n = g.fields.filter(f => changed(f.key)).length, w = g.fields.filter(f => fieldWarn(f, draft[f.key] ?? "")).length;
+    return `<a href="#sg-${gi}" data-sg="${gi}">${esc(g.title)}${n ? `<span class="n">${n}</span>` : w ? `<span class="w">!</span>` : ""}</a>`;
+  }).join("");
 }
 function filterSettings() {
   const q = ($("#setSearch") ? $("#setSearch").value : "").trim().toLowerCase();
@@ -978,7 +1236,7 @@ const box = $("#settingsBox");
 function refreshField(t) {   // nur Markierung, TOC und Leiste aktualisieren, ohne neu zu zeichnen (Fokus bleibt)
   const sf = t.closest(".sf"); const k = t.dataset.k || (t.closest("#ptRows") ? "PLAYTIME_ROLES" : null) || (t.dataset.ann !== undefined ? "ANNOUNCE" : null);
   if (sf && k) sf.classList.toggle("changed", changed(k));
-  saveBar();
+  renderToc(); saveBar();
 }
 box.addEventListener("input", ev => {
   const t = ev.target;
@@ -989,11 +1247,10 @@ box.addEventListener("input", ev => {
 });
 box.addEventListener("change", ev => {
   const t = ev.target;
-  if (t.closest("#ptRows")) { readPt(); renderSettings(); }
+  if (t.closest("#ptRows")) { readPt(); if (t.tagName === "SELECT") renderSettings(); }
   else if (t.dataset.ann !== undefined) draft.ANNOUNCE = $$("#settingsBox [data-ann]").filter(c => c.checked).map(c => c.dataset.ann).join(",");
   else if (t.dataset.k && t.type === "checkbox") draft[t.dataset.k] = t.checked ? "true" : "false";
   else if (t.dataset.k && t.tagName === "SELECT") { draft[t.dataset.k] = t.value; renderSettings(); }
-  else if (t.dataset.k) renderSettings();   // Zahl/Text fertig: Warnungen neu prüfen
   saveBar();
 });
 box.addEventListener("click", async ev => {
