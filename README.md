@@ -122,3 +122,13 @@ Die Werte liegen in `data/settings.json` (Rechte 600) und haben Vorrang vor der 
 **Panel-Einstellungen verwerfen** löscht die Datei. Danach gilt wieder nur die `.env`.
 
 In der `.env` bleiben nur `DISCORD_TOKEN`, `GUILD_ID` und `PANEL_PASSWORD`. Die stehen dort bewusst: Ohne sie kann das Panel gar nicht erst starten.
+
+## PvP-Protokoll und „Heutiges Opfer“
+
+Dafür braucht der Server den kleinen Mod **PvPLog** aus dem Ordner [`pvplog-mod/`](pvplog-mod). Er schreibt jeden Treffer von Spieler zu Spieler ins Server-Log, der Bot liest mit. Die fertige Jar gibt es unter **Actions → PvPLog-Mod bauen → Artifacts**.
+
+- `/pvp [spieler] [tage]`: wer wem wie viel Schaden gemacht hat, wer am meisten austeilt und einsteckt, letzte Treffer
+- `/opfer`: heutiges Opfer und wie oft jeder schon Opfer des Tages war
+- Ab 0:00 Uhr wird, wer als Erstes von einem anderen Spieler getroffen wird, zum **Heutigen Opfer**. Der Bot verkündet das mit Ping im eingestellten Kanal (Panel → Einstellungen → Kanäle) und auf Wunsch im Spielchat.
+
+Gespeichert werden die Treffer der letzten 90 Tage (höchstens 20 000).

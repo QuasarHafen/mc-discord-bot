@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "pvplog",
+  "version": "${version}",
+  "name": "PvPLog",
+  "description": "Protokolliert Schaden zwischen Spielern im Server-Log (für den Kriese-Discord-Bot). Nur serverseitig.",
+  "authors": ["QuasarHafen"],
+  "contact": { "sources": "https://github.com/QuasarHafen/mc-discord-bot/tree/main/pvplog-mod" },
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["dev.quasarhafen.pvplog.PvPLog"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "~26.3",
+    "fabric-api": "*"
+  }
+}

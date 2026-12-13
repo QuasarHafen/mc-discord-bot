@@ -13,6 +13,8 @@ SYSTEM_PREFIX_RE = re.compile(r"^System chat:\s*", re.I)
 JOIN_RE = re.compile(r"^(?:\+\s*)?(\.?\w{1,16}) (?:joined the game|hat den Server betreten)\W*$")
 LEAVE_RE = re.compile(r"^(?:-\s*)?(\.?\w{1,16}) (?:left the game|hat den Server verlassen)\W*$")
 # Vanilla schreibt das immer, auch bei Timeout/Kick, wenn die Chatmeldung fehlt
+# Vom PvPLog-Mod: "PvP: Angreifer -> Opfer 4.50 minecraft:iron_sword"
+PVP_RE = re.compile(r"^PvP: (\.?\w{1,16}) -> (\.?\w{1,16}) ([\d.]+) (\S+)$")
 LOST_RE = re.compile(r"^(\.?\w{1,16}) lost connection: ")
 # Farbcodes (§a, &a, &#ff8800) entfernen, bevor Meldungen verglichen werden
 CODES_RE = re.compile(r"[§&](?:#[0-9a-fA-F]{6}|[0-9a-fk-orA-FK-OR])")
@@ -53,7 +55,7 @@ DEATH_WORDS = (
 
 @dataclass
 class Event:
-    kind: str           # join, leave, chat, death, advancement, started, stopping, crash
+    kind: str           # join, leave, chat, death, advancement, started, stopping, crash, pvp
     player: str = ""
     text: str = ""
     extra: str = ""
@@ -72,6 +74,8 @@ def parse_line(line: str, online: set[str]) -> Event | None:
         return Event("crash", text=msg)
     if thread != "Server thread" or level != "INFO":
         return None
+    if (r := PVP_RE.match(msg)):
+        return Event("pvp", player=r.group(1), extra=r.group(2), text=f"{r.group(3)} {r.group(4)}")
     if (r := CHAT_RE.match(msg)):
         return Event("chat", player=r.group(1), text=strip_chat_format(r.group(1), r.group(2)))
     if msg.startswith("<") or msg.startswith("["):   # Befehlsausgaben u. Ä.

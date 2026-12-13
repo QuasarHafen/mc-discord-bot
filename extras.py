@@ -20,6 +20,7 @@ import psutil
 from discord import app_commands
 
 import ledger
+import pvp
 import stats
 from ptero import Ptero, PteroError
 
@@ -64,6 +65,8 @@ AUTO_RESTART = (os.getenv("AUTO_RESTART", "true").lower() == "true")
 ALERT_TPS = _float("ALERT_TPS", 15)
 ALERT_RAM = _float("ALERT_RAM", 92)
 LEDGER_DB = os.getenv("LEDGER_DB", "")
+VICTIM_CHANNEL_ID = _int("VICTIM_CHANNEL_ID")           # Ankündigung „Heutiges Opfer“ (Standard: Event-Kanal)
+VICTIM_GAME = (os.getenv("VICTIM_GAME", "true").lower() == "true")   # zusätzlich im Spielchat
 
 CODE_TTL = 600
 LINK_RE = re.compile(r"^!link\s+([A-Z0-9]{6})\s*$", re.I)
@@ -124,6 +127,8 @@ class Extras:
         d.setdefault("places", {})
         d.setdefault("recap", {})
         d.setdefault("report_counter", 0)
+        pvp.setup(d)
+        self._pvp_saved = 0.0
 
     # ---------- Helfer ----------
     @property
@@ -215,7 +220,54 @@ class Extras:
             self.bot.loop.create_task(self.post_crash_report())
         elif ev.kind == "join":
             self.bot.loop.create_task(self.sync_roles_for(ev.player))
+        elif ev.kind == "pvp":
+            await self.handle_pvp(ev)
+            return True
         return False
+
+    # ---------- PvP / Heutiges Opfer ----------
+    async def handle_pvp(self, ev):
+        try:
+            dmg_s, weapon = ev.text.split(" ", 1)
+            damage = float(dmg_s)
+        except ValueError:
+            return
+        now = time.time()
+        entry = pvp.record(self.store.data, now, ev.player, ev.extra, damage, weapon, TZ)
+        # bei vielen Treffern nicht jedes Mal die ganze Datei schreiben
+        if entry or now - self._pvp_saved > 30:
+            self.store.save()
+            self._pvp_saved = now
+        if entry:
+            await self.announce_victim(entry)
+
+    def discord_id_of(self, mc_name: str) -> int | None:
+        link = self.store.data["links"].get(mc_name.lower())
+        return link["discord"] if link else None
+
+    async def announce_victim(self, v: dict):
+        count = self.store.data["victim_counts"].get(v["name"], 1)
+        nth = "zum ersten Mal" if count == 1 else f"zum {count}. Mal"
+        uid = self.discord_id_of(v["name"])
+        who = f"<@{uid}> (**{discord.utils.escape_markdown(v['name'])}**)" if uid else \
+            f"**{discord.utils.escape_markdown(v['name'])}**"
+        text = (f"🎯 **Heutiges Opfer:** {who}\n"
+                f"Heute als Erstes von **{discord.utils.escape_markdown(v['by'])}** getroffen "
+                f"({pvp.hearts(v['damage'])} mit {pvp.weapon_name(v['weapon'])}) – {nth} Opfer des Tages.")
+        ch = self.bot.get_channel(VICTIM_CHANNEL_ID or self.cfg["event_channel_id"])
+        if ch:
+            try:
+                await ch.send(text, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+            except discord.HTTPException as e:
+                log.warning("Opfer-Ankündigung fehlgeschlagen: %s", e)
+        if VICTIM_GAME:
+            payload = ["", {"text": "⚔ Heutiges Opfer: ", "color": "gold", "bold": True},
+                       {"text": v["name"], "color": "red", "bold": True},
+                       {"text": f" – als Erstes von {v['by']} getroffen ({nth})", "color": "gray"}]
+            try:
+                await self.rcon.command("tellraw @a " + json.dumps(payload, ensure_ascii=False))
+            except Exception:
+                pass
 
     def format_chat(self, raw: str) -> tuple[str, discord.AllowedMentions]:
         """Minecraft-Chat für Discord: Markdown entschärfen, @Name verknüpfter Spieler pingen."""
@@ -667,6 +719,49 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
                  for i, (n, v) in enumerate(rows)]
         e = discord.Embed(title=f"🏆 {kategorie.name}", description="\n".join(lines), color=0xF1C40F)
         await interaction.followup.send(embed=e)
+
+    # --- PvP ---
+    @tree.command(name="pvp", description="Wer hat wem wie viel Schaden gemacht")
+    @app_commands.describe(spieler="Nur Treffer von oder gegen diesen Spieler", tage="Zeitraum (Standard 7 Tage)")
+    async def cmd_pvp(interaction: discord.Interaction, spieler: str | None = None,
+                      tage: app_commands.Range[int, 1, 90] = 7):
+        data = ex().store.data
+        s = pvp.summary(data, time.time() - tage * 86400, spieler.strip() if spieler else None)
+        esc = discord.utils.escape_markdown
+        if not s["recent"]:
+            hint = "" if data["pvp_hits"] else "\n-# Noch nie ein Treffer erfasst – ist der PvPLog-Mod auf dem Server installiert?"
+            return await interaction.response.send_message(
+                f"Keine Treffer{f' mit {esc(spieler)}' if spieler else ''} in den letzten {tage} Tagen.{hint}")
+        e = discord.Embed(title="⚔️ PvP" + (f" – {spieler}" if spieler else ""), color=0xC0392B)
+        e.add_field(name="Wer → wem", inline=False, value="\n".join(
+            f"**{esc(a)}** → **{esc(v)}**: {pvp.hearts(x['damage'])} in {x['hits']} Treffer{'n' if x['hits'] != 1 else ''}"
+            for (a, v), x in s["pairs"][:10]))
+        e.add_field(name="Am meisten ausgeteilt", value="\n".join(
+            f"{MEDALS[i]} {esc(n)} – {pvp.hearts(d)}" for i, (n, d) in enumerate(s["dealt"][:5])))
+        e.add_field(name="Am meisten eingesteckt", value="\n".join(
+            f"{MEDALS[i]} {esc(n)} – {pvp.hearts(d)}" for i, (n, d) in enumerate(s["taken"][:5])))
+        e.add_field(name="Letzte Treffer", inline=False, value="\n".join(
+            f"<t:{int(t)}:R> **{esc(a)}** → **{esc(v)}** {pvp.hearts(d)} ({pvp.weapon_name(w)})"
+            for t, a, v, d, w in s["recent"][:8]))
+        e.set_footer(text=f"Letzte {tage} Tage · 1 ❤ = 2 Schaden, nach Rüstung")
+        await interaction.response.send_message(embed=e, allowed_mentions=discord.AllowedMentions.none())
+
+    @tree.command(name="opfer", description="Heutiges Opfer und wer es wie oft schon war")
+    async def cmd_victim(interaction: discord.Interaction):
+        data = ex().store.data
+        esc = discord.utils.escape_markdown
+        today = datetime.now(TZ).date().isoformat()
+        v = data["victim_today"]
+        if v.get("date") == today:
+            head = (f"🎯 Heute: **{esc(v['name'])}** – <t:{int(v['at'])}:t> von **{esc(v['by'])}** getroffen "
+                    f"({pvp.hearts(v['damage'])} mit {pvp.weapon_name(v['weapon'])})")
+        else:
+            head = "🎯 Heute hat es noch niemanden erwischt."
+        ranking = sorted(data["victim_counts"].items(), key=lambda kv: -kv[1])[:10]
+        lines = [f"{MEDALS[i]} **{esc(n)}** – {c}×" for i, (n, c) in enumerate(ranking)]
+        e = discord.Embed(title="Opfer des Tages", color=0xE67E22,
+                          description=head + ("\n\n" + "\n".join(lines) if lines else ""))
+        await interaction.response.send_message(embed=e, allowed_mentions=discord.AllowedMentions.none())
 
     @tree.command(name="rueckblick", description="[Admin] Vorschau des Wochenrückblicks (setzt nichts zurück)")
     @admin_only

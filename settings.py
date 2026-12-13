@@ -39,6 +39,8 @@ GROUPS = [
              help="Standard: Admin-Kanal."),
         dict(key="RECAP_CHANNEL_ID", type="channel", label="Wochenrückblick",
              help="Standard: Event-Kanal."),
+        dict(key="VICTIM_CHANNEL_ID", type="channel", label="„Heutiges Opfer“",
+             help="Ankündigung mit Ping, wer heute als Erstes von einem Spieler getroffen wurde. Standard: Event-Kanal."),
     ]),
     ("Rollen", "Die Bot-Rolle muss in Discord über allen Rollen stehen, die er vergeben soll.", [
         dict(key="ADMIN_ROLE_ID", type="role", label="Admin-Rolle",
@@ -53,6 +55,7 @@ GROUPS = [
         dict(key="STATUS_INTERVAL", type="int", label="Status aktualisieren alle … Sekunden",
              default="60", min=15, max=3600),
         dict(key="SERVER_ADDRESS", type="text", label="Server-Adresse (im Status angezeigt)"),
+        dict(key="VICTIM_GAME", type="bool", label="„Heutiges Opfer“ auch im Spielchat verkünden", default="true"),
         dict(key="PLAYTIME_HIDE", type="names", label="In Ranglisten ausblenden",
              help="Minecraft-Namen, kommagetrennt."),
     ]),

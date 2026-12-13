@@ -4,3 +4,5 @@ tools/webhook.url
 __pycache__/
 *.pyc
 *.zip
+pvplog-mod/build/
+pvplog-mod/.gradle/
