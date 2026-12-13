@@ -219,6 +219,8 @@ class MCBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.store = Store(DATA_DIR / "state.json")
         self.sessions: dict[str, float] = {}   # Spieler -> Login-Zeit
+        self.announced: set[str] = set()       # Spieler, deren Beitritt Discord kennt
+        self.synced_once = False               # erster Abgleich nach dem Start meldet nichts
         self.vanilla_pt: dict[str, float] = {}
         self.vanilla_pt_at = 0.0
         self.online = None                     # None = noch unbekannt
@@ -285,6 +287,26 @@ class MCBot(discord.Client):
     def end_all_sessions(self):
         for name in list(self.sessions):
             self.end_session(name)
+        self.announced.clear()
+
+    async def player_joined(self, name: str, silent: bool = False):
+        """Beitritt aus Log oder Abgleich; meldet jeden Beitritt genau einmal."""
+        self.start_session(name)
+        if name in self.announced or not valid_name(name):
+            return
+        self.announced.add(name)
+        if not silent and "join" in ANNOUNCE:
+            await self.send_event(f"➕ **{name}** hat den Server betreten")
+
+    async def player_left(self, name: str):
+        """Verlassen aus Log (auch „lost connection“) oder Abgleich; meldet genau einmal."""
+        played = time.time() - self.sessions.get(name, time.time())
+        self.end_session(name)
+        if name not in self.announced:
+            return
+        self.announced.discard(name)
+        if "leave" in ANNOUNCE:
+            await self.send_event(f"➖ **{name}** hat den Server verlassen (Sitzung: {fmt_duration(played)})")
 
     def vanilla_playtimes(self) -> dict[str, float]:
         """Spielzeit aus ChatMod (bevorzugt, gleicher Wert wie im Spiel), sonst aus den
@@ -315,7 +337,7 @@ class MCBot(discord.Client):
         log.info("Lese Log: %s", path)
         async for line in follow(str(path)):
             await self.check_countdown(line)
-            ev = parse_line(line, set(self.sessions))
+            ev = parse_line(line, set(self.sessions) | self.announced)
             if not ev:
                 continue
             try:
@@ -327,19 +349,9 @@ class MCBot(discord.Client):
         if self.extras and await self.extras.on_event(ev):
             return
         if ev.kind == "join":
-            if ev.player in self.sessions:   # doppelte Meldung (Vanilla + ChatMod)
-                return
-            self.start_session(ev.player)
-            if "join" in ANNOUNCE:
-                await self.send_event(f"➕ **{ev.player}** hat den Server betreten")
+            await self.player_joined(ev.player)
         elif ev.kind == "leave":
-            if ev.player not in self.sessions:   # doppelte Meldung (Vanilla + ChatMod)
-                return
-            played = time.time() - self.sessions.get(ev.player, time.time())
-            self.end_session(ev.player)
-            if "leave" in ANNOUNCE:
-                await self.send_event(f"➖ **{ev.player}** hat den Server verlassen "
-                                      f"(Sitzung: {fmt_duration(played)})")
+            await self.player_left(ev.player)
         elif ev.kind == "chat":
             if CHAT_CHANNEL_ID:
                 text, mentions = self.extras.format_chat(ev.text) if self.extras else \
@@ -574,11 +586,14 @@ class MCBot(discord.Client):
 
         # Spieler-Sitzungen mit der echten Liste abgleichen
         if info["online"] and "players" in info:
-            now_online = set(info["players"])
-            for p in now_online - set(self.sessions):
-                self.start_session(p)
-            for p in set(self.sessions) - now_online:
-                self.end_session(p)
+            now_online = {p for p in info["players"] if valid_name(p)}
+            # Wer im Log nicht auftauchte (Race, Timeout ohne Meldung), wird hier gemeldet.
+            # Nach dem Bot-Start wird nur still übernommen, wer schon online ist.
+            for p in now_online - self.announced:
+                await self.player_joined(p, silent=not self.synced_once)
+            for p in (self.announced | set(self.sessions)) - now_online:
+                await self.player_left(p)
+            self.synced_once = True
 
         # Statuswechsel, die nicht schon über das Log gemeldet wurden
         if self.online is not None and info["online"] != self.online:

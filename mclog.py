@@ -12,6 +12,8 @@ LINE_RE = re.compile(r"^\[[^\]]*\] \[([^/\]]+)/([A-Z]+)\](?: \([^)]*\))?:? (.*)$
 SYSTEM_PREFIX_RE = re.compile(r"^System chat:\s*", re.I)
 JOIN_RE = re.compile(r"^(?:\+\s*)?(\.?\w{1,16}) (?:joined the game|hat den Server betreten)\W*$")
 LEAVE_RE = re.compile(r"^(?:-\s*)?(\.?\w{1,16}) (?:left the game|hat den Server verlassen)\W*$")
+# Vanilla schreibt das immer, auch bei Timeout/Kick, wenn die Chatmeldung fehlt
+LOST_RE = re.compile(r"^(\.?\w{1,16}) lost connection: ")
 # Farbcodes (§a, &a, &#ff8800) entfernen, bevor Meldungen verglichen werden
 CODES_RE = re.compile(r"[§&](?:#[0-9a-fA-F]{6}|[0-9a-fk-orA-FK-OR])")
 ADV_RE = re.compile(r"^(\w{1,16}) has (made the advancement|completed the challenge|reached the goal) \[(.+)\]$")
@@ -77,7 +79,7 @@ def parse_line(line: str, online: set[str]) -> Event | None:
 
     if (r := JOIN_RE.match(msg)):
         return Event("join", player=r.group(1), text=msg)
-    if (r := LEAVE_RE.match(msg)):
+    if (r := LEAVE_RE.match(msg)) or ((r := LOST_RE.match(msg)) and r.group(1) in online):
         return Event("leave", player=r.group(1), text=msg)
     if (r := ADV_RE.match(msg)):
         return Event("advancement", player=r.group(1), text=msg, extra=r.group(3))
