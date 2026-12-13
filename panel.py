@@ -81,6 +81,7 @@ class Panel:
             web.post("/api/login", self.login),
             web.post("/api/logout", self.logout),
             web.get("/api/me", self.me),
+            web.get("/api/status", self.status),
             web.get("/api/channels", self.channels),
             web.get("/api/messages", self.messages),
             web.post("/api/send", self.send),
@@ -199,6 +200,17 @@ class Panel:
                  for r in g.roles]
         return web.json_response({"name": g.me.display_name, "avatar": user.display_avatar.url,
                                   "guild": g.name, "who": self.who(request), "roles": roles})
+
+    async def status(self, request):
+        """Letzter Server-Status aus der Status-Schleife des Bots (wird ca. jede Minute erneuert)."""
+        info = getattr(self.bot, "last_info", {}) or {}
+        players = [p for p in info.get("players", []) if isinstance(p, str)]
+        return web.json_response({
+            "known": bool(info), "online": bool(info.get("online")), "maintenance": bool(info.get("maintenance")),
+            "count": info.get("count", len(players)), "max": info.get("max"), "players": players,
+            "mspt": info.get("mspt"), "at": info.get("at"),
+            "scheduled": len(self.store.data.get("scheduled", [])),
+        })
 
     async def channels(self, request):
         g = self.guild()

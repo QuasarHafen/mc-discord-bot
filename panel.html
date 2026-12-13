@@ -2,247 +2,501 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <title>Bot-Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#1e1f22;--panel:#2b2d31;--panel2:#313338;--line:#3f4147;--ink:#dbdee1;--mute:#949ba4;--acc:#5865f2;--ok:#23a55a;--bad:#f23f43;--warn:#f0b232}
+/* ---------- Grundlagen ----------
+   Tiefenschiefer als Fläche, Prismarin als einzige Akzentfarbe.
+   Die Vorschau bleibt bewusst im Discord-Look: dort sieht man, was wirklich ankommt. */
+:root{
+  --bg:#1c2024; --surface:#23282d; --raised:#2c3238; --hover:#343b42; --line:#3a4148; --line-soft:#2f353b;
+  --ink:#e6e9ec; --mute:#9aa3ac; --faint:#6f7882;
+  --acc:#56c2ae; --acc-strong:#6fd6c2; --acc-ink:#0c2622; --acc-wash:#56c2ae1f;
+  --warn:#e3b341; --warn-wash:#e3b3411f; --bad:#e5604f; --bad-wash:#e5604f1f;
+  --dc-bg:#313338; --dc-embed:#2b2d31; --dc-ink:#dbdee1; --dc-mute:#949ba4; --dc-link:#00a8fc; --dc-blurple:#5865f2;
+  --r-sm:6px; --r:10px;
+  --font:"Instrument Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "gg sans","Noto Sans",system-ui,sans-serif}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-feature-settings:"ss01","tnum" 0}
 button,input,textarea,select{font:inherit;color:inherit}
-input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;font-size:16px}
-textarea{resize:vertical;min-height:90px}
-input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);border-color:transparent}
-label{display:block;font-size:12px;font-weight:700;text-transform:none;color:var(--mute);margin:12px 0 4px}
-button{border:0;border-radius:6px;padding:10px 16px;min-height:42px;cursor:pointer;background:var(--panel2);font-weight:600}
-button.pri{background:var(--acc);color:#fff}button.ok{background:var(--ok);color:#fff}button.bad{background:var(--bad);color:#fff}
-button:disabled{opacity:.5;cursor:default}
+a{color:var(--acc-strong)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .hidden{display:none!important}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.grow{flex:1 1 200px}
-.check{display:flex;gap:8px;align-items:center;margin:10px 0;color:var(--ink);font-size:14px;font-weight:500}
-.check input{width:18px;height:18px}
-.muted{color:var(--mute);font-size:13px}
-#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--panel2);border-left:4px solid var(--ok);padding:12px 16px;border-radius:6px;box-shadow:0 8px 24px #0008;max-width:92vw;z-index:9}
-#toast.err{border-color:var(--bad)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Eingaben */
+input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 11px;font-size:15px;transition:border-color .15s}
+input:hover,textarea:hover,select:hover{border-color:#4a525b}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-wash)}
+textarea{resize:vertical;min-height:110px;line-height:1.45}
+select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239aa3ac' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+select:disabled{opacity:.6}
+input[type=color]{padding:3px;height:40px;cursor:pointer}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc);margin:0}
+label.lbl{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
+label.lbl:first-child{margin-top:0}
+.count{font-weight:400;color:var(--faint);font-variant-numeric:tabular-nums}
+.count.near{color:var(--warn)}
+
+/* Knöpfe */
+button{border:1px solid transparent;border-radius:var(--r-sm);padding:8px 14px;min-height:38px;cursor:pointer;background:var(--raised);font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s}
+button:hover{background:var(--hover)}
+button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--acc);color:var(--acc-ink)}
+button.pri:hover{background:var(--acc-strong)}
+button.ghost{background:transparent;border-color:var(--line)}
+button.ghost:hover{background:var(--raised)}
+button.danger{background:transparent;border-color:#e5604f66;color:#f08a7c}
+button.danger:hover{background:var(--bad-wash)}
+button.danger.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+button.icon{padding:0;width:34px;min-height:34px}
+kbd{font:600 11px var(--mono);background:#0003;border:1px solid #fff2;border-radius:4px;padding:1px 5px;opacity:.85}
+
+/* Schalter */
+.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;user-select:none}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.switch .track::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#cfd5db;transition:transform .15s}
+.switch input:checked+.track{background:var(--acc)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#fff}
+.switch input:focus-visible+.track{outline:2px solid var(--acc);outline-offset:2px}
+
+.muted{color:var(--mute)} .small{font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1 1 180px}
+.empty{padding:28px 8px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
 </style>
 </head>
 <body>
 
+<!-- ======================= Anmeldung ======================= -->
 <style>
-#login{min-height:100vh;display:grid;place-items:center;padding:16px}
-#login form{background:var(--panel);padding:28px;border-radius:10px;width:min(380px,100%)}
-#login h1{margin:0 0 4px;font-size:22px}
+#login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px}
+#login form{width:min(360px,100%)}
+#login h1{font-size:28px;line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+#login p{margin:0 0 24px}
+#login button{width:100%;margin-top:14px;min-height:44px}
+#loginErr{color:#f08a7c;font-size:14px;min-height:21px;margin-top:10px}
 </style>
 <section id="login" class="hidden">
-  <form id="loginForm">
+  <form id="loginForm" autocomplete="on">
     <h1>Bot-Panel</h1>
-    <p class="muted">Nachrichten als Bot senden, bearbeiten und planen.</p>
-    <label for="pw">Passwort</label>
+    <p class="muted">Ankündigungen senden, Nachrichten bearbeiten und den Bot einstellen.</p>
+    <label class="lbl" for="pw">Passwort</label>
     <input id="pw" type="password" autocomplete="current-password" required>
-    <p id="loginErr" class="muted" style="color:var(--bad)"></p>
-    <button class="pri" style="width:100%">Anmelden</button>
+    <button class="pri">Anmelden</button>
+    <div id="loginErr" role="alert"></div>
   </form>
 </section>
 
+<!-- ======================= App-Rahmen ======================= -->
 <style>
-header{display:flex;align-items:center;gap:12px;padding:10px max(3vw,12px);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
-header img{width:34px;height:34px;border-radius:50%}
-header b{font-size:16px}
-nav{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
-nav button{background:transparent;color:var(--mute);min-height:38px;padding:8px 12px;flex:none}
-nav button.on{background:var(--panel2);color:var(--ink)}
-main{max-width:1200px;margin:0 auto;padding:18px max(3vw,12px) 60px}
-.card{background:var(--panel);border-radius:10px;padding:16px;margin-bottom:16px}
-.card h2{margin:0 0 8px;font-size:17px}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
-.banner{background:#5865f222;border:1px solid var(--acc);padding:10px 12px;border-radius:8px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.field{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
-.count{float:right;font-weight:400}
-@media(min-width:861px){#previewCard{position:sticky;top:76px}}
+#app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh;min-height:100dvh}
+aside{align-self:start;background:var(--surface);border-right:1px solid var(--line-soft);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;height:100dvh;padding:18px 12px}
+.who{display:flex;gap:11px;align-items:center;padding:4px 8px 18px}
+.who img{width:38px;height:38px;border-radius:50%;background:var(--raised);flex:none}
+.who b{display:block;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who span{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{display:flex;flex-direction:column;gap:2px}
+nav button{justify-content:flex-start;background:transparent;color:var(--mute);font-weight:550;min-height:40px;padding:8px 10px;gap:11px;width:100%}
+nav button svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{background:var(--raised);color:var(--ink)}
+nav button.on{background:var(--acc-wash);color:var(--acc-strong)}
+nav .badge{margin-left:auto;background:var(--raised);color:var(--ink);font-size:12px;font-weight:700;border-radius:9px;padding:0 7px;line-height:18px;font-variant-numeric:tabular-nums}
+nav button.on .badge{background:var(--acc);color:var(--acc-ink)}
+.aside-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line-soft)}
+.aside-foot button{width:100%;justify-content:flex-start;background:transparent;color:var(--mute);font-weight:550;gap:11px;padding:8px 10px}
+.aside-foot button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.aside-foot button:hover{color:var(--ink);background:var(--raised)}
+
+main{padding:0 clamp(14px,3vw,36px) 48px;max-width:1320px;width:100%}
+
+/* Statusleiste: das Erste, was man sieht – läuft der Server, wer ist da */
+#status{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 0;margin-bottom:22px;border-bottom:1px solid var(--line-soft);min-height:73px}
+.state{display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--faint);flex:none;box-shadow:0 0 0 4px #ffffff0d}
+.dot.on{background:var(--acc);box-shadow:0 0 0 4px var(--acc-wash)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 4px var(--warn-wash)}
+.dot.off{background:var(--bad);box-shadow:0 0 0 4px var(--bad-wash)}
+.state b{font-size:17px;letter-spacing:-.005em}
+.state .muted{font-size:14px}
+.heads{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.head{display:inline-flex;align-items:center;gap:7px;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r-sm);padding:3px 9px 3px 3px;font-size:13px;font-weight:550}
+.head img{width:22px;height:22px;border-radius:3px;image-rendering:pixelated;background:var(--raised)}
+.tick{margin-left:auto;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tick b{color:var(--ink);font-weight:600}
+
+h1.page{font-size:24px;line-height:1.2;letter-spacing:-.012em;margin:0 0 4px}
+.lead{margin:0 0 20px;color:var(--mute);max-width:70ch}
+
+.panel{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:18px}
+.panel+.panel{margin-top:16px}
+.panel h2{font-size:16px;margin:0 0 4px;letter-spacing:-.005em}
+
+/* Mobil: Leiste oben, Navigation unten */
+@media (max-width:820px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  aside{position:static;height:auto;flex-direction:row;align-items:center;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line-soft)}
+  .who{padding:0}
+  .who img{width:32px;height:32px}
+  nav{position:fixed;z-index:30;left:0;right:0;bottom:0;flex-direction:row;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:0}
+  nav button{flex:1;flex-direction:column;gap:3px;font-size:11px;min-height:52px;padding:6px 2px;position:relative}
+  nav button.on{background:transparent}
+  nav .badge{position:absolute;top:3px;left:calc(50% + 6px);margin:0;font-size:10px;line-height:15px;padding:0 5px}
+  .aside-foot{margin:0 0 0 auto;padding:0;border:0}
+  .aside-foot button span{display:none}
+  .aside-foot button{width:auto}
+  main{padding-bottom:96px}
+  #status{padding:12px 0;min-height:0;margin-bottom:16px;gap:10px}
+  .heads{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:2px}
+  .head{flex:none}
+  .tick{display:none}
+  #saveBar{padding:10px 12px;gap:8px}
+  #saveBar span{flex-basis:100%;font-size:14px}
+  #saveBar #saveSettings{display:none}
+  #saveBar #saveRestart{flex:1}
+}
 </style>
+
 <div id="app" class="hidden">
-<header>
-  <img id="botAvatar" alt="">
-  <div><b id="botName">Bot</b><div class="muted" id="guildName"></div></div>
-  <nav>
-    <button data-tab="compose" class="on">Senden</button>
-    <button data-tab="edit">Bearbeiten</button>
-    <button data-tab="sched">Geplant</button>
-    <button data-tab="log">Protokoll</button>
-    <button data-tab="settings">⚙️ Einstellungen</button>
-    <button id="logout">Abmelden</button>
+<aside>
+  <div class="who"><img id="botAvatar" alt=""><div><b id="botName">Bot</b><span id="guildName"></span></div></div>
+  <nav aria-label="Bereiche">
+    <button data-tab="compose" class="on"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/></svg>Senden</button>
+    <button data-tab="edit"><svg viewBox="0 0 24 24"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h6"/></svg>Bearbeiten</button>
+    <button data-tab="sched"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Geplant<span class="badge hidden" id="schedBadge">0</span></button>
+    <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Protokoll</button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Einstellungen</button>
   </nav>
-</header>
+  <div class="aside-foot"><button id="logout" title="Abmelden"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg><span>Abmelden</span></button></div>
+</aside>
+
 <main>
+<div id="status" aria-live="polite"><div class="state"><span class="dot"></span><span class="muted">Status wird geladen …</span></div></div>
+
+<!-- ======================= Senden ======================= -->
+<style>
+.compose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:22px;align-items:start}
+@media (max-width:1080px){.compose{grid-template-columns:minmax(0,1fr)}}
+.editbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--warn-wash);border:1px solid #e3b34155;color:#f1cf7d;border-radius:var(--r);padding:10px 14px;margin-bottom:16px}
+.editbar a{color:#f1cf7d}
+.editbar button{margin-left:auto}
+.target{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.tools{display:flex;gap:2px;flex-wrap:wrap;padding:4px;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:var(--r-sm) var(--r-sm) 0 0}
+.tools button{background:transparent;min-height:30px;height:30px;padding:0 9px;font-size:13px;color:var(--mute);font-weight:600}
+.tools button:hover{background:var(--raised);color:var(--ink)}
+.tools .sep{width:1px;background:var(--line);margin:4px 3px}
+.tools+textarea{border-radius:0 0 var(--r-sm) var(--r-sm)}
+.opts{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px}
+details.embed{margin-top:18px;border-top:1px solid var(--line-soft);padding-top:14px}
+details.embed>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:600}
+details.embed>summary::-webkit-details-marker{display:none}
+details.embed>summary .small{font-weight:400}
+details.embed>summary .chev{margin-left:auto;transition:transform .15s;color:var(--mute)}
+details.embed[open]>summary .chev{transform:rotate(180deg)}
+.embed-body{margin-top:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;margin-top:14px}
+.colorrow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:0 14px}
+@media (max-width:560px){.two>div+div{margin-top:14px}}
+@media (max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}
+.fieldrow{border:1px solid var(--line-soft);background:var(--bg);border-radius:var(--r-sm);padding:12px;margin-top:10px}
+.fieldrow .fhead{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:13px;color:var(--mute);font-weight:600}
+.fieldrow .fhead button{margin-left:auto}
+.fieldrow textarea{min-height:60px}
+.actions{position:sticky;bottom:0;z-index:5;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -10px 30px #1c20248c}
+.actions .when{display:flex;align-items:center;gap:10px;flex:1 1 260px}
+.actions .when input{max-width:230px}
+.actions .send{margin-left:auto;display:flex;gap:8px}
+@media (max-width:820px){.actions{bottom:74px}}
+
+/* Discord-Vorschau */
+.preview-wrap{position:sticky;top:16px}
+.preview-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
+.preview-head h2{font-size:14px;margin:0;color:var(--mute);font-weight:600}
+.dc{background:var(--dc-bg);color:var(--dc-ink);border-radius:var(--r);padding:16px 14px;font-family:"gg sans","Noto Sans","Helvetica Neue",Arial,sans-serif;font-size:15px;line-height:1.375;min-height:160px;border:1px solid #ffffff0a}
+.dc .chan{color:var(--dc-mute);font-size:13px;font-weight:600;padding:0 2px 12px;border-bottom:1px solid #ffffff0f;margin-bottom:12px}
+.msg{display:flex;gap:14px}
+.msg img.av{width:40px;height:40px;border-radius:50%;flex:none;background:#0002}
+.msg .name{font-weight:600;color:#f2f3f5}
+.msg .tag{background:var(--dc-blurple);color:#fff;font-size:10px;font-weight:600;padding:1px 4px;border-radius:3px;margin-left:5px;vertical-align:2px}
+.msg .time{color:var(--dc-mute);font-size:12px;margin-left:6px}
+.msg .body{overflow-wrap:anywhere}
+.emb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;background:var(--dc-embed);border-left:4px solid var(--dc-blurple);border-radius:4px;padding:8px 16px 16px 12px;margin-top:6px;max-width:520px}
+.emb .au{font-size:14px;font-weight:600;margin-top:8px}
+.emb .ti{font-weight:600;font-size:16px;margin-top:8px}.emb .ti a{color:var(--dc-link);text-decoration:none}
+.emb .de{font-size:14px;margin-top:8px}
+.emb .fl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.emb .f{grid-column:1/-1;font-size:14px}.emb .f.in{grid-column:auto}.emb .f b{display:block;font-size:14px;margin-bottom:2px}
+.emb .im{grid-column:1/-1;max-width:100%;border-radius:4px;margin-top:8px}
+.emb .th{width:80px;height:80px;object-fit:cover;border-radius:4px;grid-row:1/4;grid-column:2;margin-top:8px}
+.emb .fo{grid-column:1/-1;font-size:12px;color:var(--dc-mute);margin-top:8px}
+.md code{background:#1e1f22;padding:1px 4px;border-radius:3px;font:13px var(--mono)}
+.md .q{border-left:4px solid #4e5058;padding-left:10px;margin:2px 0}
+.md .h1{font-size:22px;font-weight:700;margin:6px 0 2px}.md .h2{font-size:19px;font-weight:700;margin:6px 0 2px}.md .h3{font-size:16px;font-weight:700;margin:4px 0 2px}
+.md .sub{font-size:12px;color:var(--dc-mute)}
+.md .men{background:#5865f24d;color:#c9cdfb;border-radius:3px;padding:0 2px;font-weight:500}
+.md a{color:var(--dc-link)}
+.dc-empty{color:var(--dc-mute);font-size:14px;text-align:center;padding:40px 10px}
+</style>
 
 <section id="tab-compose">
-  <div id="editBanner" class="banner hidden">
-    <span>✏️ Du bearbeitest eine bestehende Nachricht.</span>
-    <a id="editLink" target="_blank" rel="noopener" style="color:#00a8fc">In Discord ansehen</a>
-    <button id="cancelEdit" style="margin-left:auto">Abbrechen</button>
+  <h1 class="page">Nachricht senden</h1>
+  <p class="lead">Schreibt als Bot in einen Kanal, sofort oder zu einem festen Zeitpunkt.</p>
+  <div id="editBanner" class="editbar hidden">
+    <span>Du bearbeitest eine bestehende Nachricht.</span>
+    <a id="editLink" target="_blank" rel="noopener">In Discord ansehen</a>
+    <button class="ghost" id="cancelEdit">Bearbeiten beenden</button>
   </div>
-  <div class="cols">
+  <div class="compose">
     <div>
-      <div class="card">
-        <label for="channel">Kanal</label>
-        <select id="channel"></select>
-        <label for="content">Text <span class="count" id="contentCount">0 / 2000</span></label>
-        <textarea id="content" maxlength="2000" placeholder="Nachricht … (Discord-Markdown, @everyone, <#kanal-id> funktionieren)"></textarea>
-        <label class="check"><input type="checkbox" id="mentions"> @everyone und Rollen-Erwähnungen wirklich anpingen</label>
-        <label class="check"><input type="checkbox" id="useEmbed"> Embed hinzufügen</label>
+      <div class="panel">
+        <div class="target">
+          <div><label class="lbl" for="channel">Kanal</label><select id="channel"></select></div>
+          <button class="ghost" id="clearBtn" title="Alle Felder leeren">Leeren</button>
+        </div>
+
+        <label class="lbl" for="content">Text <span class="count" id="contentCount">0 / 2000</span></label>
+        <div class="tools" role="toolbar" aria-label="Formatierung">
+          <button data-md="**" title="Fett (Strg+B)"><b>B</b></button>
+          <button data-md="*" title="Kursiv (Strg+I)"><i>I</i></button>
+          <button data-md="__" title="Unterstrichen"><u>U</u></button>
+          <button data-md="~~" title="Durchgestrichen"><s>S</s></button>
+          <button data-md="`" title="Code">&lt;/&gt;</button>
+          <span class="sep"></span>
+          <button data-line="# " title="Große Überschrift">H1</button>
+          <button data-line="## " title="Überschrift">H2</button>
+          <button data-line="-# " title="Kleiner grauer Text">klein</button>
+          <button data-line="> " title="Zitat">Zitat</button>
+          <button data-line="- " title="Aufzählung">Liste</button>
+          <span class="sep"></span>
+          <button data-link title="Link einfügen">Link</button>
+          <button data-insert="@everyone" title="@everyone einfügen">@everyone</button>
+          <button data-chan title="Kanal-Erwähnung einfügen">#Kanal</button>
+        </div>
+        <textarea id="content" maxlength="2000" rows="6" placeholder="Was soll der Bot schreiben?"></textarea>
+
+        <div class="opts">
+          <label class="switch"><input type="checkbox" id="mentions"><span class="track"></span>@everyone und Rollen wirklich anpingen</label>
+        </div>
+
+        <details class="embed" id="embedBox">
+          <summary><span id="embedLabel">Embed anhängen</span><span class="small muted" id="embedHint">Titel, Bild, Felder</span><span class="chev">▾</span></summary>
+          <input type="checkbox" id="useEmbed" class="sr" tabindex="-1" aria-hidden="true">
+          <div class="embed-body">
+            <div class="colorrow">
+              <div><label class="lbl" for="eColor">Farbe</label><input type="color" id="eColor" value="#56c2ae"></div>
+              <div><label class="lbl" for="eAuthor">Kleine Zeile oben</label><input id="eAuthor" maxlength="256"></div>
+            </div>
+            <div class="two">
+              <div><label class="lbl" for="eTitle">Titel</label><input id="eTitle" maxlength="256"></div>
+              <div><label class="lbl" for="eUrl">Titel verlinkt auf</label><input id="eUrl" type="url" placeholder="https://"></div>
+            </div>
+            <label class="lbl" for="eDesc">Beschreibung <span class="count" id="descCount">0 / 4096</span></label>
+            <textarea id="eDesc" maxlength="4096" rows="5"></textarea>
+            <div class="two">
+              <div><label class="lbl" for="eImage">Großes Bild (Link)</label><input id="eImage" type="url" placeholder="https://"></div>
+              <div><label class="lbl" for="eThumb">Kleines Bild rechts (Link)</label><input id="eThumb" type="url" placeholder="https://"></div>
+            </div>
+            <label class="lbl" for="eFooter">Fußzeile</label><input id="eFooter" maxlength="2048">
+            <div class="opts"><label class="switch"><input type="checkbox" id="eTime"><span class="track"></span>Uhrzeit in der Fußzeile</label></div>
+            <div id="fields"></div>
+            <div class="row" style="margin-top:12px"><button class="ghost" id="addField">Feld hinzufügen</button><button class="danger" id="dropEmbed" style="margin-left:auto">Embed entfernen</button></div>
+          </div>
+        </details>
       </div>
 
-      <div class="card hidden" id="embedCard">
-        <h2>Embed</h2>
-        <div class="row">
-          <div style="flex:0 0 70px"><label for="eColor">Farbe</label><input type="color" id="eColor" value="#5865f2" style="height:42px;padding:3px"></div>
-          <div class="grow"><label for="eAuthor">Autor (klein, oben)</label><input id="eAuthor" maxlength="256"></div>
+      <div class="actions">
+        <div class="when" id="schedBox">
+          <label class="switch"><input type="checkbox" id="later"><span class="track"></span>Später senden</label>
+          <input id="when" type="datetime-local" class="hidden" aria-label="Sendezeitpunkt">
         </div>
-        <label for="eTitle">Titel</label><input id="eTitle" maxlength="256">
-        <label for="eUrl">Titel-Link (optional)</label><input id="eUrl" type="url" placeholder="https://…">
-        <label for="eDesc">Beschreibung <span class="count" id="descCount">0 / 4096</span></label>
-        <textarea id="eDesc" maxlength="4096" style="min-height:130px"></textarea>
-        <div class="row">
-          <div class="grow"><label for="eImage">Großes Bild (URL)</label><input id="eImage" type="url" placeholder="https://…"></div>
-          <div class="grow"><label for="eThumb">Kleines Bild rechts (URL)</label><input id="eThumb" type="url" placeholder="https://…"></div>
-        </div>
-        <label for="eFooter">Fußzeile</label><input id="eFooter" maxlength="2048">
-        <label class="check"><input type="checkbox" id="eTime"> Zeitstempel anzeigen</label>
-        <div id="fields"></div>
-        <button id="addField" style="margin-top:10px">+ Feld hinzufügen</button>
-      </div>
-
-      <div class="card">
-        <div id="schedBox">
-          <label for="when">Später senden (optional)</label>
-          <input id="when" type="datetime-local">
-        </div>
-        <div class="row" style="margin-top:14px">
-          <button class="pri grow" id="sendBtn">Jetzt senden</button>
-          <button id="clearBtn">Leeren</button>
-        </div>
+        <div class="send"><button class="pri" id="sendBtn">Jetzt senden <kbd>Strg ↵</kbd></button></div>
       </div>
     </div>
 
-    <div class="card" id="previewCard">
-      <h2>Vorschau</h2>
-      <div id="preview"></div>
+    <div class="preview-wrap">
+      <div class="preview-head"><h2>So sieht es in Discord aus</h2><span class="small muted" id="draftNote"></span></div>
+      <div class="dc"><div class="chan" id="previewChan"># kanal</div><div id="preview"></div></div>
     </div>
   </div>
 </section>
 
+<!-- ======================= Bearbeiten ======================= -->
 <style>
-.msg{display:flex;gap:12px;padding:8px 4px}
-.msg img.av{width:40px;height:40px;border-radius:50%;flex:none}
-.msg .name{font-weight:600}.msg .tag{background:var(--acc);color:#fff;font-size:10px;padding:1px 4px;border-radius:3px;margin-left:6px;vertical-align:2px}
-.msg .body{white-space:normal;overflow-wrap:anywhere}
-.emb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;background:var(--panel2);border-left:4px solid var(--acc);border-radius:4px;padding:10px 14px 14px 12px;margin-top:6px;max-width:520px}
-.emb .au{font-size:13px;font-weight:600}.emb .ti{font-weight:700}.emb .ti a{color:#00a8fc;text-decoration:none}
-.emb .de{font-size:14px}.emb .fl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
-.emb .f{grid-column:1/-1}.emb .f.in{grid-column:auto}.emb .f b{display:block;font-size:13px}
-.emb .im{grid-column:1/-1;max-width:100%;border-radius:4px;margin-top:6px}
-.emb .th{width:80px;height:80px;object-fit:cover;border-radius:4px;grid-row:1/4;grid-column:2}
-.emb .fo{grid-column:1/-1;font-size:12px;color:var(--mute);margin-top:4px}
-.md code{background:var(--bg);padding:1px 4px;border-radius:3px;font-size:13px}
-.md .q{border-left:4px solid var(--line);padding-left:8px;margin:2px 0}
-.md .h1{font-size:20px;font-weight:700}.md .h2{font-size:17px;font-weight:700}.md .h3{font-size:15px;font-weight:700}.md .sub{font-size:12px;color:var(--mute)}
-.md .men{background:#5865f24d;color:#c9cdfb;border-radius:3px;padding:0 2px}
-.md a{color:#00a8fc}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
+.toolbar>div{flex:1 1 240px}
+.mlist{display:flex;flex-direction:column;gap:10px}
+.mcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:14px 16px;transition:border-color .15s}
+.mcard:hover{border-color:var(--line)}
+.mcard .meta{font-size:13px;color:var(--mute);grid-column:1}
+.mcard .meta .auto{color:var(--warn)}
+.mcard .snip{grid-column:1;max-height:4.4em;overflow:hidden;font-size:14px;color:#cfd4d9}
+.mcard .snip .md .h1,.mcard .snip .md .h2,.mcard .snip .md .h3{font-size:15px;margin:0}
+.mcard .btns{grid-column:2;grid-row:1/3;display:flex;gap:8px;align-items:center}
+@media (max-width:620px){.mcard{grid-template-columns:minmax(0,1fr)}.mcard .btns{grid-column:1;grid-row:auto}}
 </style>
-
 <section id="tab-edit" class="hidden">
-  <div class="card">
-    <h2>Nachrichten des Bots bearbeiten</h2>
-    <label for="editChannel">Kanal</label>
-    <select id="editChannel"></select>
-    <div id="editList" style="margin-top:12px"></div>
+  <h1 class="page">Nachrichten bearbeiten</h1>
+  <p class="lead">Jede Nachricht, die der Bot geschrieben hat, lässt sich hier ändern. Status und Kartenbild überschreibt der Bot regelmäßig selbst.</p>
+  <div class="toolbar">
+    <div><label class="lbl" for="editChannel">Kanal</label><select id="editChannel"></select></div>
+    <div><label class="lbl" for="editFilter">In geladenen Nachrichten suchen</label><input id="editFilter" type="search" placeholder="Text oder Titel"></div>
   </div>
+  <div id="editList" class="mlist"></div>
 </section>
 
+<!-- ======================= Geplant & Protokoll ======================= -->
 <style>
-.item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
-.item .meta{font-size:12px;color:var(--mute);margin-bottom:4px}
-.item .row{margin-top:8px}
+.srow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:14px 16px}
+.srow+.srow{margin-top:10px}
+.srow .when b{display:block;font-size:15px}
+.srow .when span{font-size:13px;color:var(--mute)}
+.srow .what{font-size:14px}
+.srow .what .muted{font-size:13px}
+@media (max-width:620px){.srow{grid-template-columns:minmax(0,1fr)}}
+.log{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);overflow:hidden}
+.lrow{display:grid;grid-template-columns:120px 170px minmax(0,1fr);gap:14px;padding:11px 16px;border-top:1px solid var(--line-soft);font-size:14px;align-items:baseline}
+.lrow:first-child{border-top:0}
+.lrow time{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.lrow .act{font-weight:600}
+.lrow .act small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.lrow .err{color:#f08a7c;font-size:13px}
+@media (max-width:720px){.lrow{grid-template-columns:minmax(0,1fr);gap:2px}}
 </style>
 <section id="tab-sched" class="hidden">
-  <div class="card"><h2>Geplante Nachrichten</h2><div id="schedList"></div></div>
+  <h1 class="page">Geplante Nachrichten</h1>
+  <p class="lead">Der Bot sendet sie zum angegebenen Zeitpunkt, auch wenn das Panel geschlossen ist.</p>
+  <div id="schedList"></div>
 </section>
 <section id="tab-log" class="hidden">
-  <div class="card"><h2>Protokoll</h2><p class="muted">Die letzten 100 Aktionen im Panel.</p><div id="logList"></div></div>
+  <h1 class="page">Protokoll</h1>
+  <p class="lead">Die letzten 100 Aktionen im Panel: wer wann was gesendet, bearbeitet oder eingestellt hat.</p>
+  <div class="toolbar"><div><label class="lbl" for="logFilter">Filtern</label><input id="logFilter" type="search" placeholder="Aktion, Kanal oder Text"></div></div>
+  <div id="logList"></div>
 </section>
 
+<!-- ======================= Einstellungen ======================= -->
 <style>
-.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px 16px}
-.sf .help{font-size:12px;color:var(--mute);margin-top:3px}
-.sf .warn{font-size:12px;color:var(--warn);margin-top:3px}
-.src{font-weight:400;font-size:11px;background:var(--panel2);color:var(--mute);border-radius:3px;padding:0 5px;margin-left:6px}
-.ptrow{display:flex;gap:8px;margin-top:6px;align-items:center}
-.ptrow input{flex:0 0 90px}.ptrow select{flex:1}
-.ann{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 12px}
-.ann .check{margin:6px 0}
-#saveBar{position:sticky;bottom:0;background:var(--panel);border-top:2px solid var(--acc);padding:12px 16px;border-radius:10px 10px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -8px 24px #0006;z-index:4}
-#saveBar span{flex:1 1 220px}
-#restartOverlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;text-align:center;padding:20px}
-#restartOverlay div{background:var(--panel);padding:24px 28px;border-radius:10px;max-width:420px}
+.settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start}
+.toc{position:sticky;top:16px;display:flex;flex-direction:column;gap:1px}
+.toc input{margin-bottom:12px}
+.toc a{color:var(--mute);text-decoration:none;font-size:14px;font-weight:550;padding:6px 10px;border-radius:var(--r-sm);display:flex;justify-content:space-between;gap:8px}
+.toc a:hover{background:var(--surface);color:var(--ink)}
+.toc a .n{color:var(--acc);font-size:12px;font-weight:700}
+.toc a .w{color:var(--warn);font-size:12px;font-weight:700}
+@media (max-width:980px){.settings{grid-template-columns:minmax(0,1fr)}.toc{position:static}.toc a{display:none}}
+.sgroup{scroll-margin-top:16px}
+.sgroup+.sgroup{margin-top:16px}
+.sgroup>p{margin:0 0 6px;color:var(--mute);font-size:14px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:2px 22px;margin-top:8px}
+.sf{padding:10px 0 10px 12px;margin-left:-12px;border-left:2px solid transparent}
+.sf.changed{border-left-color:var(--acc)}
+.sf.wide{grid-column:1/-1}
+.sf label.lbl{margin-top:0}
+.sf .help{font-size:13px;color:var(--faint);margin-top:5px}
+.sf .warn{font-size:13px;color:var(--warn);margin-top:5px}
+.sf .test{margin-top:8px}
+.src{font-weight:600;font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:auto}
+.ptrow{display:grid;grid-template-columns:96px auto minmax(0,1fr) 34px;gap:8px;margin-top:8px;align-items:center}
+.ann{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 18px;margin-top:4px}
+.danger-zone{margin-top:28px;padding-top:18px;border-top:1px solid var(--line-soft)}
+.danger-zone h2{font-size:15px;margin:0 0 4px}
+#saveBar{position:sticky;bottom:12px;z-index:6;margin-top:18px;background:var(--raised);border:1px solid var(--acc);border-radius:var(--r);padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 12px 40px #000a}
+#saveBar span{flex:1 1 220px;font-weight:550}
+@media (max-width:820px){#saveBar{bottom:78px}}
+#restartOverlay{position:fixed;inset:0;background:#12151acc;backdrop-filter:blur(3px);display:grid;place-items:center;z-index:40;padding:20px}
+#restartOverlay div{background:var(--surface);border:1px solid var(--line);padding:26px 28px;border-radius:var(--r);max-width:420px;text-align:center}
+#restartOverlay h2{margin:0 0 6px;font-size:19px}
+.spinner{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);margin:0 auto 14px;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 <section id="tab-settings" class="hidden">
-  <div class="card">
-    <h2>Einstellungen</h2>
-    <p class="muted" style="margin:0">Alles, was bisher in der <code>.env</code> stand – außer Bot-Token, Server-ID und Panel-Passwort.
-    Gespeicherte Werte haben Vorrang vor der <code>.env</code> und greifen nach einem Neustart des Bots (dauert ca. 10 Sekunden).
-    <span class="src">.env</span> = Wert kommt noch aus der .env.</p>
-  </div>
-  <div id="settingsBox"><p class="muted">Lade …</p></div>
-  <div class="card">
-    <h2>Zurücksetzen</h2>
-    <p class="muted">Löscht alle im Panel gespeicherten Einstellungen. Danach gilt wieder nur die <code>.env</code>.</p>
-    <button class="bad" id="resetSettings">Panel-Einstellungen verwerfen</button>
-  </div>
-  <div id="saveBar" class="hidden">
-    <span id="saveMsg"></span>
-    <button id="saveSettings">Speichern</button>
-    <button class="pri" id="saveRestart">Speichern &amp; Bot neu starten</button>
+  <h1 class="page">Einstellungen</h1>
+  <p class="lead">Alles außer Bot-Token, Server-ID und Panel-Passwort. Änderungen gelten nach einem Neustart des Bots, der dauert etwa zehn Sekunden.</p>
+  <div class="settings">
+    <div class="toc" id="toc"></div>
+    <div>
+      <div id="settingsBox"><div class="panel"><p class="muted">Lade Einstellungen …</p></div></div>
+      <div class="danger-zone">
+        <h2>Auf die .env zurücksetzen</h2>
+        <p class="muted small" style="margin:0 0 12px">Löscht alle hier gespeicherten Werte. Danach gilt wieder nur die .env auf dem Server, und der Bot startet neu.</p>
+        <button class="danger" id="resetSettings">Panel-Einstellungen löschen</button>
+      </div>
+      <div id="saveBar" class="hidden">
+        <span id="saveMsg"></span>
+        <button class="ghost" id="discardSettings">Verwerfen</button>
+        <button id="saveSettings">Speichern</button>
+        <button class="pri" id="saveRestart">Speichern und neu starten</button>
+      </div>
+    </div>
   </div>
 </section>
 </main>
 </div>
-<div id="restartOverlay" class="hidden"><div><h2 style="margin-top:0">🔄 Bot startet neu …</h2><p class="muted" id="restartMsg">Die Seite lädt automatisch neu, sobald er wieder da ist.</p></div></div>
-<div id="toast" class="hidden"></div>
+
+<div id="restartOverlay" class="hidden" role="alertdialog" aria-live="assertive"><div><div class="spinner"></div><h2>Bot startet neu</h2><p class="muted" id="restartMsg" style="margin:0">Die Seite lädt von selbst neu, sobald er wieder da ist.</p></div></div>
+
+<style>
+#toasts{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{pointer-events:auto;background:var(--raised);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r-sm);padding:11px 14px;box-shadow:0 12px 30px #0009;max-width:min(420px,92vw);font-size:14px;animation:tin .18s ease-out}
+.toast.err{border-left-color:var(--bad)}
+@keyframes tin{from{opacity:0;transform:translateY(6px)}}
+@media (max-width:820px){#toasts{left:12px;right:12px;bottom:84px;align-items:stretch}}
+</style>
+<div id="toasts" aria-live="polite"></div>
 
 <script>
 {
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let me = null, channels = [], editing = null, fieldsData = [];
+let me = null, channels = [], editing = null, fieldsData = [], current = "compose";
+const DRAFT_KEY = "panelDraft";
 
 async function api(path, body) {
   const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Panel":"1"}, body:JSON.stringify(body)};
   const r = await fetch(path, {credentials:"same-origin", ...opt});
   let data = {};
   try { data = await r.json(); } catch (e) {}
-  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Bitte neu anmelden"); }
-  if (!r.ok) throw new Error(data.error || ("Fehler " + r.status));
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Sitzung abgelaufen, bitte neu anmelden"); }
+  if (!r.ok) throw new Error(data.error || ("Server antwortet mit Fehler " + r.status));
   return data;
 }
 function toast(msg, err) {
-  const t = $("#toast"); t.textContent = msg; t.className = err ? "err" : "";
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "hidden", 4000);
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : ""); t.textContent = msg; t.setAttribute("role", err ? "alert" : "status");
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
-const fmtTime = ts => new Date(ts * 1000).toLocaleString("de-DE", {dateStyle:"short", timeStyle:"short"});
+const fmtTime = ts => new Date(ts * 1000).toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+function rel(ts) {
+  const d = ts - Date.now() / 1000, a = Math.abs(d);
+  const [n, one, many] = a < 3600 ? [Math.round(a / 60), "Minute", "Minuten"] : a < 86400 ? [Math.round(a / 3600), "Stunde", "Stunden"] : [Math.round(a / 86400), "Tag", "Tagen"];
+  const k = Math.max(1, n), w = k === 1 ? (one === "Tag" && d < 0 ? "Tag" : one) : many;
+  return (d >= 0 ? "in " : "vor ") + k + " " + w;
+}
+const chanName = id => (channels.find(c => c.id === id) || {}).name || "kanal";
 
-/* ---------- Markdown (vereinfacht wie Discord) ---------- */
+/* ---------- Markdown wie in Discord (vereinfacht) ---------- */
 function inline(s) {
-  s = esc(s);
-  s = s.replace(/`([^`]+)`/g, "<code>$1</code>")
-       .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>")
-       .replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/~~(.+?)~~/g, "<s>$1</s>")
-       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-       .replace(/&lt;#(\d+)&gt;/g, (m, id) => '<span class="men">#' + esc((channels.find(c => c.id === id) || {}).name || "kanal") + "</span>")
-       .replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => '<span class="men">@' + esc(((me && me.roles) || []).find(r => r.id === id)?.name || "rolle") + "</span>")
-       .replace(/&lt;@!?(\d+)&gt;/g, '<span class="men">@nutzer</span>')
-       .replace(/@(everyone|here)/g, '<span class="men">@$1</span>');
-  return s;
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<u>$1</u>")
+    .replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/~~(.+?)~~/g, "<s>$1</s>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/&lt;#(\d+)&gt;/g, (m, id) => '<span class="men">#' + esc(chanName(id)) + "</span>")
+    .replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => '<span class="men">@' + esc(((me && me.roles) || []).find(r => r.id === id)?.name || "rolle") + "</span>")
+    .replace(/&lt;@!?(\d+)&gt;/g, '<span class="men">@nutzer</span>')
+    .replace(/@(everyone|here)/g, '<span class="men">@$1</span>');
 }
 function md(text) {
   return '<div class="md">' + String(text || "").split("\n").map(l => {
@@ -256,6 +510,23 @@ function md(text) {
   }).join("") + "</div>";
 }
 
+/* ---------- Statusleiste ---------- */
+async function loadStatus() {
+  let s;
+  try { s = await api("/api/status"); } catch (e) { return; }
+  setBadge(s.scheduled);
+  let dot = "", title, sub = "";
+  if (!s.known) { title = "Status noch unbekannt"; sub = "Der Bot fragt den Server gleich ab."; }
+  else if (s.maintenance) { dot = "warn"; title = "Wartungsmodus"; sub = "Nur das Team kommt auf den Server."; }
+  else if (s.online) { dot = "on"; title = "Server läuft"; sub = s.max ? `${s.count} von ${s.max} online` : `${s.count} online`; }
+  else { dot = "off"; title = "Server ist offline"; sub = "Start über /server in Discord oder Pterodactyl."; }
+  const heads = (s.online && s.players.length) ? `<div class="heads">${s.players.map(p =>
+      `<span class="head"><img src="https://mc-heads.net/avatar/${encodeURIComponent(p)}/22" alt="" loading="lazy">${esc(p)}</span>`).join("")}</div>` : "";
+  const tick = s.online && s.mspt != null ? `<div class="tick"><b>${Number(s.mspt).toFixed(1)} ms</b> pro Tick${s.at ? ", Stand " + new Date(s.at * 1000).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) : ""}</div>` : "";
+  $("#status").innerHTML = `<div class="state"><span class="dot ${dot}"></span><b>${title}</b><span class="muted">${esc(sub)}</span></div>${heads}${tick}`;
+}
+function setBadge(n) { const b = $("#schedBadge"); b.textContent = n; b.classList.toggle("hidden", !n); }
+
 /* ---------- Formular <-> Daten ---------- */
 function readEmbed() {
   if (!$("#useEmbed").checked) return null;
@@ -265,10 +536,10 @@ function readEmbed() {
 }
 function payload() { return {content:$("#content").value, mentions:$("#mentions").checked, embed:readEmbed()}; }
 function fill(p) {
-  $("#content").value = p.content || ""; $("#mentions").checked = !!p.mentions;
   const e = p.embed;
-  $("#useEmbed").checked = !!e;
-  $("#eColor").value = (e && e.color) || "#5865f2"; $("#eAuthor").value = (e && e.author) || "";
+  $("#content").value = p.content || ""; $("#mentions").checked = !!p.mentions;
+  $("#useEmbed").checked = !!e; $("#embedBox").open = !!e;
+  $("#eColor").value = (e && e.color) || "#56c2ae"; $("#eAuthor").value = (e && e.author) || "";
   $("#eTitle").value = (e && e.title) || ""; $("#eUrl").value = (e && e.url) || "";
   $("#eDesc").value = (e && e.description) || ""; $("#eImage").value = (e && e.image) || "";
   $("#eThumb").value = (e && e.thumbnail) || ""; $("#eFooter").value = (e && e.footer) || "";
@@ -278,20 +549,25 @@ function fill(p) {
 }
 function renderFields() {
   $("#fields").innerHTML = fieldsData.map((f, i) => `
-    <div class="field">
-      <label>Feld ${i + 1} – Name</label><input data-i="${i}" data-k="name" maxlength="256" value="${esc(f.name)}">
-      <label>Inhalt</label><textarea data-i="${i}" data-k="value" maxlength="1024" style="min-height:60px">${esc(f.value)}</textarea>
-      <div class="row"><label class="check grow"><input type="checkbox" data-i="${i}" data-k="inline" ${f.inline ? "checked" : ""}> nebeneinander</label>
-      <button data-del="${i}" class="bad">Entfernen</button></div>
+    <div class="fieldrow">
+      <div class="fhead">Feld ${i + 1}<label class="switch small"><input type="checkbox" data-i="${i}" data-k="inline" ${f.inline ? "checked" : ""}><span class="track"></span>nebeneinander</label>
+        <button class="danger icon" data-del="${i}" title="Feld ${i + 1} entfernen" aria-label="Feld ${i + 1} entfernen">✕</button></div>
+      <input data-i="${i}" data-k="name" maxlength="256" value="${esc(f.name)}" placeholder="Überschrift" aria-label="Überschrift von Feld ${i + 1}">
+      <textarea data-i="${i}" data-k="value" maxlength="1024" placeholder="Inhalt" aria-label="Inhalt von Feld ${i + 1}" style="margin-top:8px">${esc(f.value)}</textarea>
     </div>`).join("");
 }
+function setCount(el, n, max) { el.textContent = `${n} / ${max}`; el.classList.toggle("near", n > max * .9); }
 
 function update() {
-  $("#contentCount").textContent = $("#content").value.length + " / 2000";
-  $("#descCount").textContent = $("#eDesc").value.length + " / 4096";
-  $("#embedCard").classList.toggle("hidden", !$("#useEmbed").checked);
+  setCount($("#contentCount"), $("#content").value.length, 2000);
+  setCount($("#descCount"), $("#eDesc").value.length, 4096);
   $("#schedBox").classList.toggle("hidden", !!editing);
-  $("#sendBtn").textContent = editing ? "Änderungen speichern" : ($("#when").value ? "Planen" : "Jetzt senden");
+  $("#when").classList.toggle("hidden", !$("#later").checked);
+  const later = $("#later").checked && $("#when").value;
+  $("#sendBtn").innerHTML = (editing ? "Änderungen speichern" : later ? "Planen" : "Jetzt senden") + " <kbd>Strg ↵</kbd>";
+  $("#previewChan").textContent = "# " + chanName($("#channel").value);
+  $("#embedLabel").textContent = $("#useEmbed").checked ? "Embed wird mitgesendet" : "Embed anhängen";
+  $("#embedHint").classList.toggle("hidden", $("#useEmbed").checked);
   const p = payload(), e = p.embed;
   let h = "";
   if (e) {
@@ -306,75 +582,166 @@ function update() {
       ${(e.footer || e.timestamp) ? `<div class="fo">${esc(e.footer)}${e.footer && e.timestamp ? " • " : ""}${e.timestamp ? "Heute um " + new Date().toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) : ""}</div>` : ""}
     </div>`;
   }
+  const now = new Date().toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
   $("#preview").innerHTML = (p.content || e) ? `<div class="msg"><img class="av" src="${esc(me ? me.avatar : "")}" alt="">
-    <div style="min-width:0;flex:1"><span class="name">${esc(me ? me.name : "Bot")}</span><span class="tag">APP</span>
-    <div class="body">${p.content ? md(p.content) : ""}</div>${h}</div></div>` : '<p class="muted">Schreib links etwas, dann erscheint hier die Vorschau.</p>';
+    <div style="flex:1"><span class="name">${esc(me ? me.name : "Bot")}</span><span class="tag">APP</span><span class="time">Heute um ${now}</span>
+    <div class="body">${p.content ? md(p.content) : ""}</div>${h}</div></div>` : '<div class="dc-empty">Die Vorschau erscheint, sobald du etwas schreibst.</div>';
+  saveDraft();
 }
 
+/* Entwurf automatisch merken (nicht beim Bearbeiten einer bestehenden Nachricht) */
+function saveDraft() {
+  if (editing) return;
+  try {
+    const p = payload();
+    if (!p.content && !p.embed) localStorage.removeItem(DRAFT_KEY);
+    else localStorage.setItem(DRAFT_KEY, JSON.stringify({p, embedOpen:$("#embedBox").open, t:Date.now()}));
+  } catch (e) {}
+}
+function restoreDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (!d) return;
+    fill(d.p);
+    $("#draftNote").textContent = "Entwurf von " + new Date(d.t).toLocaleString("de-DE", {dateStyle:"short", timeStyle:"short"}) + " wiederhergestellt";
+  } catch (e) {}
+}
+
+/* Formatierungsleiste: wirkt auf das zuletzt benutzte Textfeld */
+let lastText = null;
+document.addEventListener("focusin", ev => { if (ev.target.matches("#tab-compose textarea")) lastText = ev.target; });
+function edit(fn) {
+  const t = lastText || $("#content");
+  const a = t.selectionStart, b = t.selectionEnd, v = t.value;
+  const [text, s0, s1] = fn(v.slice(a, b), v, a, b);
+  t.setRangeText(text, a, b, "end"); t.focus();
+  if (s0 != null) t.setSelectionRange(a + s0, a + s1);
+  t.dispatchEvent(new Event("input", {bubbles:true}));
+}
+const wrap = mark => edit(sel => [mark + (sel || "Text") + mark, mark.length, mark.length + (sel || "Text").length]);
+function linePrefix(pre) {
+  const t = lastText || $("#content");
+  const a = t.selectionStart, v = t.value, start = v.lastIndexOf("\n", a - 1) + 1;
+  t.setSelectionRange(start, start); t.setRangeText(pre, start, start, "end");
+  t.setSelectionRange(a + pre.length, a + pre.length); t.focus();
+  t.dispatchEvent(new Event("input", {bubbles:true}));
+}
+$(".tools").addEventListener("mousedown", ev => ev.preventDefault());   // Fokus im Textfeld lassen
+$(".tools").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.md) wrap(b.dataset.md);
+  else if (b.dataset.line) linePrefix(b.dataset.line);
+  else if (b.dataset.insert != null) edit(() => [b.dataset.insert + " "]);
+  else if (b.hasAttribute("data-link")) edit(sel => ["[" + (sel || "Linktext") + "](https://)", 1, 1 + (sel || "Linktext").length]);
+  else if (b.hasAttribute("data-chan")) {
+    const name = prompt("Welcher Kanal? (Name oder Anfang davon)"); if (!name) return;
+    const c = channels.find(c => c.name.toLowerCase().startsWith(name.toLowerCase().replace(/^#/, "")));
+    if (!c) return toast("Kein Kanal mit diesem Namen gefunden", true);
+    edit(() => [`<#${c.id}> `]);
+  }
+});
+
 /* ---------- Ansichten ---------- */
-function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#pw").focus(); }
+function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); setTimeout(() => $("#pw").focus(), 0); }
 async function showApp() {
   me = await api("/api/me");
   channels = await api("/api/channels");
   $("#botName").textContent = me.name; $("#botAvatar").src = me.avatar; $("#guildName").textContent = me.guild;
-  const opts = channels.map(c => `<option value="${c.id}">#${esc(c.name)}${c.category ? "  ·  " + esc(c.category) : ""}</option>`).join("");
-  $("#channel").innerHTML = opts; $("#editChannel").innerHTML = '<option value="">Kanal wählen …</option>' + opts;
-  try { const last = localStorage.getItem("panelChannel"); if (last && channels.some(c => c.id === last)) $("#channel").value = last; } catch (e) {}
+  document.title = me.name + " · Panel";
+  let opts = "", cat = null;
+  for (const c of channels) {
+    if (c.category !== cat) { if (cat !== null) opts += "</optgroup>"; cat = c.category; opts += `<optgroup label="${esc(cat || "Ohne Kategorie")}">`; }
+    opts += `<option value="${c.id}">#${esc(c.name)}</option>`;
+  }
+  if (cat !== null) opts += "</optgroup>";
+  $("#channel").innerHTML = opts; $("#editChannel").innerHTML = '<option value="">Kanal wählen</option>' + opts;
+  try { const last = localStorage.getItem("panelChannel"); if (last && channels.some(c => c.id === last)) { $("#channel").value = last; $("#editChannel").value = last; } } catch (e) {}
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
-  update();
+  restoreDraft(); update(); loadStatus();
+  const h = location.hash.slice(1); if (["compose", "edit", "sched", "log", "settings"].includes(h)) tab(h);
 }
 function tab(name) {
-  document.querySelectorAll("nav button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  if (current === "settings" && name !== "settings" && isDirty() && !confirm("Ungespeicherte Einstellungen verwerfen?")) return;
+  current = name;
+  $$("nav button[data-tab]").forEach(b => { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.toggleAttribute("aria-current", on); });
   ["compose", "edit", "sched", "log", "settings"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== name));
+  history.replaceState(null, "", "#" + name);
+  if (name === "edit" && $("#editChannel").value && !(window._msgs || []).length) loadEdit(false);
   if (name === "sched") loadSched();
   if (name === "log") loadLog();
   if (name === "settings") loadSettings();
+  window.scrollTo(0, 0);
 }
-function msgItem(m, i) {
-  const text = m.content || (m.embed ? "[Embed] " + (m.embed.title || m.embed.description || "") : "");
-  return `<div class="item"><div class="meta">${fmtTime(m.created)}${m.attachments ? " · " + m.attachments + " Anhang" : ""}${m.auto ? " · <b style=\"color:var(--warn)\">" + esc(m.auto) + ", wird vom Bot automatisch überschrieben</b>" : ""}</div>
-    <div>${esc(text.slice(0, 160)) || '<span class="muted">(nur Anhang)</span>'}</div>
-    <div class="row"><button class="pri" data-edit="${i}">Bearbeiten</button><a href="${esc(m.url)}" target="_blank" rel="noopener" style="color:#00a8fc">In Discord öffnen</a></div></div>`;
+
+/* Bearbeiten */
+function msgCard(m, i) {
+  const snip = m.content ? md(m.content.slice(0, 400)) : (m.embed ? md("**" + (m.embed.title || "Embed") + "**\n" + (m.embed.description || "").slice(0, 300)) : '<span class="muted">Nur Anhang</span>');
+  return `<div class="mcard" data-text="${esc(((m.content || "") + " " + (m.embed ? (m.embed.title || "") + " " + (m.embed.description || "") : "")).toLowerCase())}">
+    <div class="meta">${fmtTime(m.created)}${m.embed && m.content ? ", mit Embed" : ""}${m.attachments ? `, ${m.attachments} Anhang` : ""}${m.auto ? ` <span class="auto">${esc(m.auto)}: wird vom Bot überschrieben</span>` : ""}</div>
+    <div class="snip">${snip}</div>
+    <div class="btns"><a href="${esc(m.url)}" target="_blank" rel="noopener" class="small">Öffnen</a><button class="ghost" data-edit="${i}">Bearbeiten</button></div></div>`;
+}
+function renderEdit(data) {
+  const q = $("#editFilter").value.trim().toLowerCase();
+  const items = window._msgs.map((m, i) => [m, i]);
+  const shown = items.filter(([m]) => !q || ((m.content || "") + " " + (m.embed ? (m.embed.title || "") + " " + (m.embed.description || "") : "")).toLowerCase().includes(q));
+  let h = shown.map(([m, i]) => msgCard(m, i)).join("");
+  if (!window._msgs.length) h = '<div class="empty"><b>Hier hat der Bot noch nichts geschrieben</b>Wähle einen anderen Kanal.</div>';
+  else if (!shown.length) h = `<div class="empty"><b>Keine Nachricht enthält „${esc(q)}“</b>${window._next ? "Lade ältere Nachrichten, um weiter zu suchen." : ""}</div>`;
+  if (window._next) h += '<button class="ghost" id="moreMsgs" style="width:100%;margin-top:6px">Ältere Nachrichten laden</button>';
+  $("#editList").innerHTML = h;
 }
 async function loadEdit(more) {
-  const id = $("#editChannel").value; const box = $("#editList");
-  if (!id) { box.innerHTML = ""; window._msgs = []; return; }
-  if (!more) { window._msgs = []; window._next = null; box.innerHTML = '<p class="muted">Lade …</p>'; }
+  const id = $("#editChannel").value, box = $("#editList");
+  if (!id) { box.innerHTML = '<div class="empty"><b>Kanal wählen</b>Dann erscheinen hier alle Nachrichten des Bots darin.</div>'; window._msgs = []; return; }
+  if (!more) { window._msgs = []; window._next = null; box.innerHTML = '<div class="empty">Lade Nachrichten …</div>'; }
   const btn = $("#moreMsgs"); if (btn) { btn.disabled = true; btn.textContent = "Lade …"; }
   try {
-    const q = "/api/messages?channel=" + id + (more && window._next ? "&before=" + window._next : "");
-    const data = await api(q);
-    window._msgs = window._msgs.concat(data.items);
-    window._next = data.next;
-    box.innerHTML = (window._msgs.length ? window._msgs.map(msgItem).join("")
-        : '<p class="muted">In diesem Kanal gibt es keine Nachrichten des Bots.</p>')
-      + (data.next ? '<button id="moreMsgs" style="margin-top:12px;width:100%">Ältere Nachrichten laden</button>'
-                   : (window._msgs.length ? '<p class="muted" style="margin-top:10px">Das sind alle Nachrichten des Bots in diesem Kanal.</p>' : ""));
+    const data = await api("/api/messages?channel=" + id + (more && window._next ? "&before=" + window._next : ""));
+    window._msgs = window._msgs.concat(data.items); window._next = data.next;
+    renderEdit();
   } catch (e) { if (!more) box.innerHTML = ""; toast(e.message, true); }
 }
 function startEdit(m) {
   editing = {id:m.id, channel:$("#editChannel").value};
   $("#channel").value = editing.channel; $("#channel").disabled = true;
   $("#editLink").href = m.url; $("#editBanner").classList.remove("hidden");
-  $("#when").value = "";
+  $("#later").checked = false; $("#when").value = "";
   fill({content:m.content, embed:m.embed, mentions:false});
-  tab("compose"); window.scrollTo(0, 0);
+  $("#draftNote").textContent = "";
+  tab("compose"); $("#content").focus();
 }
 function stopEdit() {
-  editing = null; $("#channel").disabled = false; $("#editBanner").classList.add("hidden"); fill({}); update();
+  editing = null; $("#channel").disabled = false; $("#editBanner").classList.add("hidden");
+  fill({}); restoreDraft(); update();
 }
+
+/* Geplant */
 async function loadSched() {
-  const list = await api("/api/scheduled").catch(e => (toast(e.message, true), []));
-  $("#schedList").innerHTML = list.length ? list.map(s => `<div class="item"><div class="meta">⏰ ${fmtTime(s.at)} · #${esc(s.channel)} · von ${esc(s.who)}</div>
-    <div>${esc(s.preview)}</div><div class="row"><button class="bad" data-unsched="${esc(s.id)}">Löschen</button></div></div>`).join("")
-    : '<p class="muted">Keine geplanten Nachrichten.</p>';
+  const list = await api("/api/scheduled").catch(e => (toast(e.message, true), null));
+  if (!list) return;
+  setBadge(list.length);
+  $("#schedList").innerHTML = list.length ? list.map(s => `<div class="srow">
+      <div class="when"><b>${fmtTime(s.at)}</b><span>${rel(s.at)}</span></div>
+      <div class="what">${esc(s.preview) || '<span class="muted">Nur Embed</span>'}<div class="muted">#${esc(s.channel)}, geplant von ${esc(s.who)}</div></div>
+      <button class="danger" data-unsched="${esc(s.id)}">Löschen</button></div>`).join("")
+    : '<div class="empty"><b>Nichts geplant</b>Beim Senden „Später senden“ einschalten, dann landet die Nachricht hier.</div>';
 }
+
+/* Protokoll */
+let logItems = [];
 async function loadLog() {
-  const list = await api("/api/log").catch(e => (toast(e.message, true), []));
-  $("#logList").innerHTML = list.length ? list.map(l => `<div class="item"><div class="meta">${fmtTime(l.t)} · ${esc(l.action)}${l.channel ? " · #" + esc(l.channel) : ""} · ${esc(l.who)}</div>
-    <div>${esc(l.preview)}</div>${l.error ? `<div style="color:var(--bad)">${esc(l.error)}</div>` : ""}
-    ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:#00a8fc">Ansehen</a>` : ""}</div>`).join("")
-    : '<p class="muted">Noch keine Einträge.</p>';
+  logItems = await api("/api/log").catch(e => (toast(e.message, true), []));
+  renderLog();
+}
+function renderLog() {
+  const q = $("#logFilter").value.trim().toLowerCase();
+  const list = logItems.filter(l => !q || [l.action, l.channel, l.preview, l.who].join(" ").toLowerCase().includes(q));
+  $("#logList").innerHTML = list.length ? '<div class="log">' + list.map(l => `<div class="lrow">
+      <time>${fmtTime(l.t)}</time>
+      <div class="act">${esc(l.action)}<small>${l.channel ? "#" + esc(l.channel) + ", " : ""}${esc(l.who)}</small></div>
+      <div>${esc(l.preview)}${l.error ? `<div class="err">${esc(l.error)}</div>` : ""}${l.url ? ` <a href="${esc(l.url)}" target="_blank" rel="noopener" class="small">Ansehen</a>` : ""}</div></div>`).join("") + "</div>"
+    : `<div class="empty"><b>${q ? "Nichts gefunden" : "Noch keine Einträge"}</b>${q ? "Anderen Suchbegriff probieren." : ""}</div>`;
 }
 
 /* ---------- Ereignisse ---------- */
@@ -384,56 +751,92 @@ $("#loginForm").addEventListener("submit", async ev => {
   catch (e) { $("#loginErr").textContent = e.message; }
 });
 $("#logout").addEventListener("click", async () => { await api("/api/logout", {}).catch(() => {}); showLogin(); });
-document.querySelectorAll("nav button[data-tab]").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
-["#content", "#eColor", "#eAuthor", "#eTitle", "#eUrl", "#eDesc", "#eImage", "#eThumb", "#eFooter", "#when"].forEach(s => $(s).addEventListener("input", update));
-["#useEmbed", "#eTime", "#mentions"].forEach(s => $(s).addEventListener("change", update));
-$("#channel").addEventListener("change", () => { try { localStorage.setItem("panelChannel", $("#channel").value); } catch (e) {} });
+$$("nav button[data-tab]").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
+$("#tab-compose").addEventListener("input", ev => { if (!ev.target.closest("#fields")) update(); });
+["#eTime", "#mentions", "#later"].forEach(s => $(s).addEventListener("change", () => {
+  if (s === "#later" && $("#later").checked) { const w = $("#when"); setTimeout(() => { w.focus(); try { w.showPicker(); } catch (e) {} }, 0); }
+  update();
+}));
+$("#embedBox").addEventListener("toggle", () => {
+  if ($("#useEmbed").checked !== $("#embedBox").open) { $("#useEmbed").checked = $("#embedBox").open; update(); }
+  if ($("#embedBox").open) setTimeout(() => $("#eTitle").focus(), 0);
+});
+$("#dropEmbed").addEventListener("click", () => { $("#embedBox").open = false; });
+$("#channel").addEventListener("change", () => { try { localStorage.setItem("panelChannel", $("#channel").value); } catch (e) {} update(); });
 $("#addField").addEventListener("click", () => {
-  if (fieldsData.length >= 25) return toast("Maximal 25 Felder", true);
+  if (fieldsData.length >= 25) return toast("Ein Embed kann höchstens 25 Felder haben", true);
   fieldsData.push({name:"", value:"", inline:false}); renderFields(); update();
+  $(`#fields [data-i="${fieldsData.length - 1}"][data-k="name"]`).focus();
 });
 $("#fields").addEventListener("input", ev => {
   const t = ev.target, i = t.dataset.i; if (i === undefined) return;
   fieldsData[i][t.dataset.k] = t.type === "checkbox" ? t.checked : t.value; update();
 });
 $("#fields").addEventListener("click", ev => {
-  const i = ev.target.dataset.del; if (i === undefined) return;
-  fieldsData.splice(Number(i), 1); renderFields(); update();
+  const b = ev.target.closest("[data-del]"); if (!b) return;
+  fieldsData.splice(Number(b.dataset.del), 1); renderFields(); update();
 });
-$("#clearBtn").addEventListener("click", () => { if (editing) stopEdit(); else { fill({}); $("#when").value = ""; update(); } });
+$("#clearBtn").addEventListener("click", () => {
+  if (editing) return stopEdit();
+  fill({}); $("#later").checked = false; $("#when").value = ""; $("#draftNote").textContent = ""; update(); $("#content").focus();
+});
 $("#cancelEdit").addEventListener("click", stopEdit);
-$("#editChannel").addEventListener("change", () => loadEdit(false));
+$("#editChannel").addEventListener("change", () => { try { localStorage.setItem("panelChannel", $("#editChannel").value); } catch (e) {} loadEdit(false); });
+$("#editFilter").addEventListener("input", () => window._msgs && window._msgs.length && renderEdit());
 $("#editList").addEventListener("click", ev => {
   if (ev.target.id === "moreMsgs") return loadEdit(true);
   const i = ev.target.dataset.edit; if (i !== undefined) startEdit(window._msgs[i]);
 });
 $("#schedList").addEventListener("click", async ev => {
-  const id = ev.target.dataset.unsched; if (!id) return;
-  try { await api("/api/scheduled/delete", {id}); toast("Geplante Nachricht gelöscht"); loadSched(); } catch (e) { toast(e.message, true); }
+  const b = ev.target.closest("[data-unsched]"); if (!b) return;
+  if (!b.classList.contains("armed")) {           // zweistufig statt Popup
+    b.classList.add("armed"); b.textContent = "Wirklich löschen?";
+    setTimeout(() => { b.classList.remove("armed"); b.textContent = "Löschen"; }, 4000); return;
+  }
+  try { await api("/api/scheduled/delete", {id:b.dataset.unsched}); toast("Geplante Nachricht gelöscht"); loadSched(); } catch (e) { toast(e.message, true); }
 });
-$("#sendBtn").addEventListener("click", async () => {
-  const btn = $("#sendBtn"); btn.disabled = true;
+$("#logFilter").addEventListener("input", renderLog);
+
+async function send() {
+  const btn = $("#sendBtn"); if (btn.disabled) return;
+  const p = payload();
+  if (!p.content.trim() && !p.embed) return toast("Schreib zuerst einen Text oder hänge ein Embed an", true);
+  btn.disabled = true;
   try {
     if (editing) {
-      await api("/api/edit", {channel_id:editing.channel, message_id:editing.id, payload:payload()});
-      toast("✅ Nachricht aktualisiert"); stopEdit();
+      await api("/api/edit", {channel_id:editing.channel, message_id:editing.id, payload:p});
+      toast("Änderungen gespeichert"); stopEdit();
     } else {
-      const when = $("#when").value;
-      const body = {channel_id:$("#channel").value, payload:payload()};
-      if (when) body.at = Math.floor(new Date(when).getTime() / 1000);
+      const when = $("#later").checked && $("#when").value;
+      const body = {channel_id:$("#channel").value, payload:p};
+      if (when) {
+        body.at = Math.floor(new Date(when).getTime() / 1000);
+        if (body.at < Date.now() / 1000) { btn.disabled = false; return toast("Der Zeitpunkt liegt in der Vergangenheit", true); }
+      }
       await api("/api/send", body);
-      toast(when ? "⏰ Nachricht geplant" : "✅ Nachricht gesendet");
-      fill({}); $("#when").value = ""; update();
+      toast(when ? `Geplant für ${fmtTime(body.at)}` : `Gesendet in #${chanName(body.channel_id)}`);
+      try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+      fill({}); $("#later").checked = false; $("#when").value = ""; $("#draftNote").textContent = ""; update();
+      if (when) loadStatus();
     }
   } catch (e) { toast(e.message, true); }
   btn.disabled = false;
+}
+$("#sendBtn").addEventListener("click", send);
+document.addEventListener("keydown", ev => {
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (!mod || $("#app").classList.contains("hidden")) return;
+  if (ev.key === "Enter" && current === "compose") { ev.preventDefault(); send(); }
+  else if (ev.key.toLowerCase() === "s" && current === "settings") { ev.preventDefault(); saveSettings(); }
+  else if (current === "compose" && document.activeElement && document.activeElement.matches("#tab-compose textarea")) {
+    if (ev.key.toLowerCase() === "b") { ev.preventDefault(); wrap("**"); }
+    if (ev.key.toLowerCase() === "i") { ev.preventDefault(); wrap("*"); }
+  }
 });
-
 
 /* ---------- Einstellungen ---------- */
 let S = null, draft = {}, secretsTyped = {};
-const isDirty = () => S && (Object.keys(secretsTyped).some(k => secretsTyped[k]) ||
-  Object.keys(draft).some(k => draft[k] !== S.values[k]));
+const isDirty = () => !!S && (Object.values(secretsTyped).some(Boolean) || Object.keys(draft).some(k => draft[k] !== S.values[k]));
 async function loadSettings() {
   try { S = await api("/api/settings"); } catch (e) { $("#settingsBox").innerHTML = ""; return toast(e.message, true); }
   draft = {}; secretsTyped = {};
@@ -441,95 +844,111 @@ async function loadSettings() {
   renderSettings(); saveBar();
 }
 function chanOpts(f, val) {
-  let h = `<option value="">${f.required ? "— bitte wählen —" : "— Standard / aus —"}</option>`, cat = null;
+  let h = `<option value="">${f.required ? "Bitte wählen" : "Standard oder aus"}</option>`, cat = null;
   for (const c of S.channels) {
     if (c.category !== cat) { if (cat !== null) h += "</optgroup>"; cat = c.category; h += `<optgroup label="${esc(cat || "Ohne Kategorie")}">`; }
-    h += `<option value="${c.id}" ${c.id === val ? "selected" : ""}>#${esc(c.name)}${c.ok ? "" : "  ⚠️ keine Rechte"}</option>`;
+    h += `<option value="${c.id}" ${c.id === val ? "selected" : ""}>#${esc(c.name)}${c.ok ? "" : " (Bot fehlen Rechte)"}</option>`;
   }
-  if (val && !S.channels.some(c => c.id === val)) h += `<option value="${esc(val)}" selected>Unbekannter Kanal (${esc(val)})</option>`;
-  return h + (cat !== null ? "</optgroup>" : "");
+  if (cat !== null) h += "</optgroup>";
+  if (val && !S.channels.some(c => c.id === val)) h += `<option value="${esc(val)}" selected>Unbekannter Kanal ${esc(val)}</option>`;
+  return h;
 }
 function roleOpts(val, empty) {
   let h = `<option value="">${empty}</option>`;
-  for (const r of S.roles) h += `<option value="${r.id}" ${r.id === val ? "selected" : ""}>@${esc(r.name)}${r.assignable ? "" : "  (über der Bot-Rolle)"}</option>`;
-  if (val && !S.roles.some(r => r.id === val)) h += `<option value="${esc(val)}" selected>Unbekannte Rolle (${esc(val)})</option>`;
+  for (const r of S.roles) h += `<option value="${r.id}" ${r.id === val ? "selected" : ""}>@${esc(r.name)}${r.assignable ? "" : " (über der Bot-Rolle)"}</option>`;
+  if (val && !S.roles.some(r => r.id === val)) h += `<option value="${esc(val)}" selected>Unbekannte Rolle ${esc(val)}</option>`;
   return h;
 }
 function fieldWarn(f, v) {
   if (f.required && !v && f.type !== "secret") return "Pflichtfeld";
   if (f.type === "channel" && v) {
     const c = S.channels.find(c => c.id === v);
-    if (!c) return "Kanal nicht gefunden – gelöscht oder für den Bot unsichtbar.";
-    if (!c.ok) return "Dem Bot fehlen hier Rechte (Ansehen, Senden, Links einbetten).";
-    if (["ADMIN_CHANNEL_ID", "REPORT_CHANNEL_ID"].includes(f.key) && !c.threads) return "Bot darf hier keine Threads erstellen.";
-    if (f.key === "MAP_CHANNEL_ID" && !c.files) return "Bot darf hier keine Dateien anhängen.";
+    if (!c) return "Kanal nicht gefunden. Gelöscht oder für den Bot unsichtbar?";
+    if (!c.ok) return "Dem Bot fehlen hier Rechte: Kanal ansehen, Nachrichten senden, Links einbetten.";
+    if (["ADMIN_CHANNEL_ID", "REPORT_CHANNEL_ID"].includes(f.key) && !c.threads) return "Der Bot darf hier keine Threads erstellen.";
+    if (f.key === "MAP_CHANNEL_ID" && !c.files) return "Der Bot darf hier keine Dateien anhängen.";
   }
   if (f.key === "LINKED_ROLE_ID" && v) {
     const r = S.roles.find(r => r.id === v);
-    if (!S.manage_roles) return "Bot hat nicht das Recht „Rollen verwalten“.";
-    if (r && !r.assignable) return "Rolle steht über der Bot-Rolle – Bot kann sie nicht vergeben.";
+    if (!S.manage_roles) return "Dem Bot fehlt das Recht „Rollen verwalten“.";
+    if (r && !r.assignable) return "Die Rolle steht über der Bot-Rolle, der Bot kann sie nicht vergeben.";
   }
   if (f.type === "playtime_roles" && v) {
-    if (!S.manage_roles) return "Bot hat nicht das Recht „Rollen verwalten“.";
-    const bad = v.split(",").map(p => p.split(":")[1]).filter(id => { const r = S.roles.find(r => r.id === id); return r && !r.assignable; });
-    if (bad.length) return "Mindestens eine Rolle steht über der Bot-Rolle.";
+    if (!S.manage_roles) return "Dem Bot fehlt das Recht „Rollen verwalten“.";
+    if (v.split(",").map(p => p.split(":")[1]).some(id => { const r = S.roles.find(r => r.id === id); return r && !r.assignable; }))
+      return "Mindestens eine Rolle steht über der Bot-Rolle.";
   }
   return "";
 }
+const changed = k => (S.values[k] && typeof S.values[k] === "object") ? !!secretsTyped[k] : draft[k] !== S.values[k];
 function fieldHtml(f) {
-  const k = f.key, v = draft[k] ?? "", id = "set-" + k;
-  const sv = S.values[k];
-  const src = (f.type !== "secret" && sv && sv === v && !S.overrides.includes(k) && sv !== (f.default || "")) ? '<span class="src">.env</span>' : "";
+  const k = f.key, v = draft[k] ?? "", id = "set-" + k, sv = S.values[k];
+  const src = (f.type !== "secret" && sv && sv === v && !S.overrides.includes(k) && sv !== (f.default || "")) ? '<span class="src" title="Dieser Wert kommt noch aus der .env-Datei">.env</span>' : "";
+  const w = fieldWarn(f, v), cls = "sf" + (changed(k) ? " changed" : "");
+  const label = `<label class="lbl" for="${id}">${esc(f.label)}${f.required ? " *" : ""}${src}</label>`;
+  const help = (f.help ? `<div class="help">${esc(f.help)}</div>` : "") + (w ? `<div class="warn">${esc(w)}</div>` : "");
   let input;
   switch (f.type) {
     case "channel": input = `<select id="${id}" data-k="${k}">${chanOpts(f, v)}</select>`; break;
-    case "role": input = `<select id="${id}" data-k="${k}">${roleOpts(v, "— keine —")}</select>`; break;
-    case "bool": return `<div class="sf" style="grid-column:1/-1"><label class="check"><input type="checkbox" id="${id}" data-k="${k}" ${v === "true" ? "checked" : ""}> ${esc(f.label)}</label></div>`;
+    case "role": input = `<select id="${id}" data-k="${k}">${roleOpts(v, "Keine")}</select>`; break;
+    case "bool": return `<div class="${cls} wide" data-f="${esc(f.label.toLowerCase())}"><label class="switch"><input type="checkbox" id="${id}" data-k="${k}" ${v === "true" ? "checked" : ""}><span class="track"></span>${esc(f.label)}</label>${help}</div>`;
     case "weekday": input = `<select id="${id}" data-k="${k}">${S.weekdays.map((d, i) => `<option value="${i}" ${String(i) === v ? "selected" : ""}>${d}</option>`).join("")}</select>`; break;
     case "secret": {
-      const set = S.values[k] && S.values[k].set;
-      input = `<input id="${id}" type="password" autocomplete="new-password" data-k="${k}" data-secret="1" value="${esc(secretsTyped[k] || "")}" placeholder="${set ? "•••••• gespeichert – leer lassen zum Behalten" : "nicht gesetzt"}">`; break;
+      const set = sv && sv.set;
+      input = `<input id="${id}" type="password" autocomplete="new-password" data-k="${k}" data-secret="1" value="${esc(secretsTyped[k] || "")}" placeholder="${set ? "Gespeichert. Leer lassen, um ihn zu behalten" : "Noch nicht gesetzt"}">`; break;
     }
     case "announce": {
       const on = v.split(",");
-      return `<div class="sf" style="grid-column:1/-1"><label>${esc(f.label)}</label><div class="ann">${S.announce.map(([a, t]) =>
-        `<label class="check"><input type="checkbox" data-ann="${a}" ${on.includes(a) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div></div>`;
+      return `<div class="${cls} wide" data-f="${esc(f.label.toLowerCase())}"><label class="lbl">${esc(f.label)}</label><div class="ann">${S.announce.map(([a, t]) =>
+        `<label class="switch"><input type="checkbox" data-ann="${a}" ${on.includes(a) ? "checked" : ""}><span class="track"></span>${esc(t)}</label>`).join("")}</div></div>`;
     }
     case "playtime_roles": {
       const rows = v ? v.split(",").map(p => p.split(":")) : [];
-      return `<div class="sf" style="grid-column:1/-1"><label>${esc(f.label)}${src}</label>
-        <div id="ptRows">${rows.map(([h, r]) => `<div class="ptrow"><input type="number" min="1" step="1" value="${esc(h)}" aria-label="Stunden"><span class="muted">Std →</span>
-          <select aria-label="Rolle">${roleOpts(r, "— Rolle wählen —")}</select><button class="bad" data-ptdel title="Entfernen">✕</button></div>`).join("")}</div>
-        <button id="ptAdd" style="margin-top:8px">+ Stufe hinzufügen</button>
-        <div class="help">${esc(f.help || "")}</div>${(w => w ? `<div class="warn">⚠️ ${esc(w)}</div>` : "")(fieldWarn(f, v))}</div>`;
+      return `<div class="${cls} wide" data-f="${esc(f.label.toLowerCase())}"><label class="lbl">${esc(f.label)}${src}</label>
+        <div id="ptRows">${rows.map(([h, r]) => `<div class="ptrow"><input type="number" min="1" step="1" value="${esc(h)}" aria-label="Ab Stunden"><span class="muted small">Std.</span>
+          <select aria-label="Rolle">${roleOpts(r, "Rolle wählen")}</select><button class="danger icon" data-ptdel title="Stufe entfernen" aria-label="Stufe entfernen">✕</button></div>`).join("")}</div>
+        <button class="ghost" id="ptAdd" style="margin-top:10px">Stufe hinzufügen</button>${help}</div>`;
     }
     default: {
-      const t = f.type === "int" || f.type === "float" ? `type="number" step="${f.type === "float" ? "0.1" : "1"}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""}` : (f.type === "url" ? 'type="url" placeholder="http://…"' : 'type="text"');
+      const t = f.type === "int" || f.type === "float" ? `type="number" step="${f.type === "float" ? "0.1" : "1"}"${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""}` : (f.type === "url" ? 'type="url" placeholder="http://"' : 'type="text"');
       input = `<input id="${id}" ${t} data-k="${k}" value="${esc(v)}" spellcheck="false">`;
     }
   }
-  const w = fieldWarn(f, v);
-  return `<div class="sf"><label for="${id}">${esc(f.label)}${f.required ? " *" : ""}${src}</label>${input}
-    ${f.help ? `<div class="help">${esc(f.help)}</div>` : ""}${w ? `<div class="warn">⚠️ ${esc(w)}</div>` : ""}
-    ${f.test ? `<button data-test="${f.test}" style="margin-top:6px">Verbindung testen</button>` : ""}</div>`;
+  return `<div class="${cls}" data-f="${esc((f.label + " " + (f.help || "")).toLowerCase())}">${label}${input}${help}${f.test ? `<button class="ghost test" data-test="${f.test}">Verbindung testen</button>` : ""}</div>`;
 }
 function renderSettings() {
-  $("#settingsBox").innerHTML = S.schema.map(g => `<div class="card"><h2>${esc(g.title)}</h2>
-    ${g.help ? `<p class="muted" style="margin:0 0 4px">${esc(g.help)}</p>` : ""}
-    <div class="sgrid">${g.fields.map(fieldHtml).join("")}</div></div>`).join("");
+  const y = window.scrollY;
+  $("#settingsBox").innerHTML = S.schema.map((g, gi) => `<section class="panel sgroup" id="sg-${gi}"><h2>${esc(g.title)}</h2>
+    ${g.help ? `<p>${esc(g.help)}</p>` : ""}<div class="sgrid">${g.fields.map(fieldHtml).join("")}</div></section>`).join("");
+  const q = ($("#setSearch") && $("#setSearch").value) || "";
+  $("#toc").innerHTML = `<input id="setSearch" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(q)}">` +
+    S.schema.map((g, gi) => {
+      const n = g.fields.filter(f => changed(f.key)).length, w = g.fields.filter(f => fieldWarn(f, draft[f.key] ?? "")).length;
+      return `<a href="#sg-${gi}" data-sg="${gi}">${esc(g.title)}${n ? `<span class="n">${n}</span>` : w ? `<span class="w">!</span>` : ""}</a>`;
+    }).join("");
+  filterSettings(); window.scrollTo(0, y);
+}
+function filterSettings() {
+  const q = ($("#setSearch") ? $("#setSearch").value : "").trim().toLowerCase();
+  $$("#settingsBox .sgroup").forEach(g => {
+    let any = false;
+    g.querySelectorAll(".sf").forEach(f => { const hit = !q || f.dataset.f.includes(q); f.classList.toggle("hidden", !hit); any = any || hit; });
+    g.classList.toggle("hidden", !any);
+  });
 }
 function readPt() {
-  draft.PLAYTIME_ROLES = [...document.querySelectorAll("#ptRows .ptrow")].map(r => {
+  draft.PLAYTIME_ROLES = $$("#ptRows .ptrow").map(r => {
     const h = r.querySelector("input").value.trim(), id = r.querySelector("select").value;
     return h || id ? h + ":" + id : "";
   }).filter(Boolean).join(",");
 }
 function saveBar() {
-  const dirty = isDirty();
-  $("#saveBar").classList.toggle("hidden", !dirty && !S.restart_needed);
-  $("#saveMsg").textContent = dirty ? "Ungespeicherte Änderungen" : "Gespeichert – greift nach einem Neustart des Bots.";
+  const dirty = isDirty(), n = S ? Object.keys(S.values).filter(changed).length : 0;
+  $("#saveBar").classList.toggle("hidden", !dirty && !(S && S.restart_needed));
+  $("#saveMsg").textContent = dirty ? (n === 1 ? "1 ungespeicherte Änderung" : `${n} ungespeicherte Änderungen`) : "Gespeichert. Gilt nach einem Neustart des Bots.";
   $("#saveSettings").classList.toggle("hidden", !dirty);
-  $("#saveRestart").textContent = dirty ? "Speichern & Bot neu starten" : "Bot jetzt neu starten";
+  $("#discardSettings").classList.toggle("hidden", !dirty);
+  $("#saveRestart").textContent = dirty ? "Speichern und neu starten" : "Bot jetzt neu starten";
 }
 function settingsPayload() {
   const values = {...draft};
@@ -540,7 +959,7 @@ async function saveSettings() {
   if (!isDirty()) return true;
   try {
     const r = await api("/api/settings", {values:settingsPayload()});
-    toast(r.changed.length ? "💾 Gespeichert: " + r.changed.length + " Änderung(en)" : "Keine Änderungen");
+    toast(r.changed.length ? (r.changed.length === 1 ? "1 Einstellung gespeichert" : `${r.changed.length} Einstellungen gespeichert`) : "Keine Änderungen");
     await loadSettings(); return true;
   } catch (e) { toast(e.message, true); return false; }
 }
@@ -550,52 +969,63 @@ async function restartBot() {
   const start = Date.now();
   await new Promise(r => setTimeout(r, 4000));
   while (Date.now() - start < 120000) {
-    try {
-      const r = await fetch("/api/me", {credentials:"same-origin"});
-      if (r.ok || r.status === 401) { location.reload(); return; }
-    } catch (e) {}
+    try { const r = await fetch("/api/me", {credentials:"same-origin"}); if (r.ok || r.status === 401) { location.reload(); return; } } catch (e) {}
     await new Promise(r => setTimeout(r, 2000));
   }
-  $("#restartMsg").textContent = "Der Bot meldet sich nicht. Schau mit „docker compose logs -f“ nach, was los ist.";
+  $("#restartMsg").textContent = "Der Bot meldet sich nicht. Auf dem Server zeigt „docker compose logs -f“, was los ist.";
 }
 const box = $("#settingsBox");
+function refreshField(t) {   // nur Markierung, TOC und Leiste aktualisieren, ohne neu zu zeichnen (Fokus bleibt)
+  const sf = t.closest(".sf"); const k = t.dataset.k || (t.closest("#ptRows") ? "PLAYTIME_ROLES" : null) || (t.dataset.ann !== undefined ? "ANNOUNCE" : null);
+  if (sf && k) sf.classList.toggle("changed", changed(k));
+  saveBar();
+}
 box.addEventListener("input", ev => {
   const t = ev.target;
   if (t.closest("#ptRows")) readPt();
   else if (t.dataset.secret) secretsTyped[t.dataset.k] = t.value;
   else if (t.dataset.k && t.type !== "checkbox" && t.tagName !== "SELECT") draft[t.dataset.k] = t.value;
-  saveBar();
+  refreshField(t);
 });
 box.addEventListener("change", ev => {
   const t = ev.target;
   if (t.closest("#ptRows")) { readPt(); renderSettings(); }
-  else if (t.dataset.ann !== undefined) draft.ANNOUNCE = [...box.querySelectorAll("[data-ann]")].filter(c => c.checked).map(c => c.dataset.ann).join(",");
+  else if (t.dataset.ann !== undefined) draft.ANNOUNCE = $$("#settingsBox [data-ann]").filter(c => c.checked).map(c => c.dataset.ann).join(",");
   else if (t.dataset.k && t.type === "checkbox") draft[t.dataset.k] = t.checked ? "true" : "false";
   else if (t.dataset.k && t.tagName === "SELECT") { draft[t.dataset.k] = t.value; renderSettings(); }
+  else if (t.dataset.k) renderSettings();   // Zahl/Text fertig: Warnungen neu prüfen
   saveBar();
 });
 box.addEventListener("click", async ev => {
-  const t = ev.target;
+  const t = ev.target.closest("button"); if (!t) return;
   if (t.id === "ptAdd") {
     readPt(); draft.PLAYTIME_ROLES = (draft.PLAYTIME_ROLES ? draft.PLAYTIME_ROLES + "," : "") + ":";
-    renderSettings(); const rows = box.querySelectorAll("#ptRows .ptrow"); rows[rows.length - 1].querySelector("input").focus(); saveBar();
-  } else if (t.dataset.ptdel !== undefined) {
+    renderSettings(); const rows = $$("#ptRows .ptrow"); rows[rows.length - 1].querySelector("input").focus(); saveBar();
+  } else if (t.hasAttribute("data-ptdel")) {
     t.closest(".ptrow").remove(); readPt(); renderSettings(); saveBar();
   } else if (t.dataset.test) {
     t.disabled = true; const old = t.textContent; t.textContent = "Teste …";
-    try { const r = await api("/api/settings/test", {what:t.dataset.test, values:settingsPayload()}); toast("✅ " + r.message); }
-    catch (e) { toast("❌ " + e.message, true); }
+    try { const r = await api("/api/settings/test", {what:t.dataset.test, values:settingsPayload()}); toast(r.message); }
+    catch (e) { toast(e.message, true); }
     t.disabled = false; t.textContent = old;
   }
 });
+$("#toc").addEventListener("input", ev => { if (ev.target.id === "setSearch") filterSettings(); });
+$("#toc").addEventListener("click", ev => {
+  const a = ev.target.closest("a[data-sg]"); if (!a) return;
+  ev.preventDefault(); $("#sg-" + a.dataset.sg).scrollIntoView({behavior:"smooth", block:"start"});
+});
 $("#saveSettings").addEventListener("click", saveSettings);
+$("#discardSettings").addEventListener("click", () => { draft = {}; secretsTyped = {}; for (const [k, v] of Object.entries(S.values)) if (typeof v === "string") draft[k] = v; renderSettings(); saveBar(); });
 $("#saveRestart").addEventListener("click", async () => { if (await saveSettings()) restartBot().catch(e => toast(e.message, true)); });
-$("#resetSettings").addEventListener("click", async () => {
-  if (!confirm("Alle im Panel gespeicherten Einstellungen löschen und wieder die .env verwenden?")) return;
+$("#resetSettings").addEventListener("click", async ev => {
+  const b = ev.currentTarget;
+  if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Wirklich löschen und neu starten?"; setTimeout(() => { b.classList.remove("armed"); b.textContent = "Panel-Einstellungen löschen"; }, 5000); return; }
   try { await api("/api/settings/reset", {}); await restartBot(); } catch (e) { toast(e.message, true); }
 });
 window.addEventListener("beforeunload", ev => { if (isDirty()) { ev.preventDefault(); ev.returnValue = ""; } });
 
+setInterval(() => { if (!$("#app").classList.contains("hidden") && !document.hidden) loadStatus(); }, 30000);
 api("/api/me").then(showApp).catch(showLogin);
 }
 </script>

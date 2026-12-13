@@ -219,6 +219,7 @@ class MCBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.store = Store(DATA_DIR / "state.json")
         self.sessions: dict[str, float] = {}   # Spieler -> Login-Zeit
+        self.last_info: dict = {}
         self.announced: set[str] = set()       # Spieler, deren Beitritt Discord kennt
         self.synced_once = False               # erster Abgleich nach dem Start meldet nichts
         self.vanilla_pt: dict[str, float] = {}
@@ -583,6 +584,8 @@ class MCBot(discord.Client):
 
     async def update_status(self):
         info = await self.query()
+        # für das Webpanel (Statusleiste)
+        self.last_info = dict(info, maintenance=read_maintenance() is not None, at=time.time())
 
         # Spieler-Sitzungen mit der echten Liste abgleichen
         if info["online"] and "players" in info:
