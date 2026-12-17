@@ -1,6 +1,7 @@
 services:
   discord-bot:
     build: .
+    image: mc-discord-bot:latest            # sonst heißt das Image "<ordner>-<dienst>", also mc-discord-bot-discord-bot
     container_name: mc-discord-bot
     restart: unless-stopped
     env_file: .env
