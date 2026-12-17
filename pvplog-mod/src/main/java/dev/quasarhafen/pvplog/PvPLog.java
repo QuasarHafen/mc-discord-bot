@@ -3,6 +3,7 @@ package dev.quasarhafen.pvplog;
 import java.util.Locale;
 
 import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +19,7 @@ import org.slf4j.LoggerFactory;
  * <pre>PvP: Angreifer -> Opfer 4.50 minecraft:iron_sword</pre>
  * Schaden ist der tatsächlich erlittene Wert nach Rüstung (1.0 = ein halbes Herz).
  * Der Discord-Bot liest diese Zeilen aus latest.log.
+ * Außerdem stellt der Mod den Admin-Befehl /kb bereit (siehe {@link AdminCommands}).
  */
 public class PvPLog implements DedicatedServerModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("PvPLog");
@@ -25,7 +27,9 @@ public class PvPLog implements DedicatedServerModInitializer {
 	@Override
 	public void onInitializeServer() {
 		ServerLivingEntityEvents.AFTER_DAMAGE.register(PvPLog::afterDamage);
-		LOG.info("PvPLog aktiv: Treffer zwischen Spielern werden protokolliert");
+		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
+				dispatcher.register(AdminCommands.build(LOG)));
+		LOG.info("PvPLog aktiv: Treffer zwischen Spielern werden protokolliert, /kb ist bereit");
 	}
 
 	private static void afterDamage(LivingEntity entity, DamageSource source, float baseDamageTaken,
