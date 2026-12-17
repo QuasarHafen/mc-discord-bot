@@ -39,6 +39,8 @@ GROUPS = [
              help="Standard: Admin-Kanal."),
         dict(key="RECAP_CHANNEL_ID", type="channel", label="Wochenrückblick",
              help="Standard: Event-Kanal."),
+        dict(key="INGAME_ANNOUNCE_CHANNEL_ID", type="channel", label="Ankündigungen aus dem Spiel",
+             help="Wohin /kb ankuendigung im Spiel postet. Standard: Event-Kanal."),
         dict(key="VICTIM_CHANNEL_ID", type="channel", label="„Heutiges Opfer“",
              help="Ankündigung mit Ping, wer heute als Erstes von einem Spieler getroffen wurde. Standard: Event-Kanal."),
     ]),

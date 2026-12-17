@@ -19,6 +19,7 @@ import discord
 import psutil
 from discord import app_commands
 
+import admincmds
 import ledger
 import pvp
 import stats
@@ -65,6 +66,7 @@ AUTO_RESTART = (os.getenv("AUTO_RESTART", "true").lower() == "true")
 ALERT_TPS = _float("ALERT_TPS", 15)
 ALERT_RAM = _float("ALERT_RAM", 92)
 LEDGER_DB = os.getenv("LEDGER_DB", "")
+INGAME_ANNOUNCE_CHANNEL_ID = _int("INGAME_ANNOUNCE_CHANNEL_ID")   # /kb ankuendigung (Standard: Event-Kanal)
 VICTIM_CHANNEL_ID = _int("VICTIM_CHANNEL_ID")           # Ankündigung „Heutiges Opfer“ (Standard: Event-Kanal)
 VICTIM_GAME = (os.getenv("VICTIM_GAME", "true").lower() == "true")   # zusätzlich im Spielchat
 
@@ -128,7 +130,12 @@ class Extras:
         d.setdefault("recap", {})
         d.setdefault("report_counter", 0)
         pvp.setup(d)
+        d.setdefault("reports", {})          # Nr -> Meldung (für /kb meldungen)
+        d.setdefault("report_notes", {})     # Spieler -> Nachrichten, die beim Beitritt ausgerichtet werden
+        d.setdefault("last_seen", {})
         self._pvp_saved = 0.0
+        self.tz = TZ
+        self.kb = admincmds.AdminCommands(self)
 
     # ---------- Helfer ----------
     @property
@@ -220,10 +227,44 @@ class Extras:
             self.bot.loop.create_task(self.post_crash_report())
         elif ev.kind == "join":
             self.bot.loop.create_task(self.sync_roles_for(ev.player))
+            self.bot.loop.create_task(self.deliver_notes(ev.player))
+        elif ev.kind == "kb":
+            self.bot.loop.create_task(self.kb.handle(ev.player, ev.text))
+            return True
         elif ev.kind == "pvp":
             await self.handle_pvp(ev)
             return True
         return False
+
+    @property
+    def ingame_announce_channel(self) -> int:
+        return INGAME_ANNOUNCE_CHANNEL_ID or self.cfg["event_channel_id"]
+
+    async def deliver_notes(self, player: str):
+        notes = self.store.data["report_notes"].pop(player, [])
+        if notes:
+            self.store.save()
+            await asyncio.sleep(3)          # erst nach dem Einloggen anzeigen
+            for n in notes:
+                await self.tell(player, n)
+
+    async def close_report_message(self, n: str, r: dict):
+        """Meldung in Discord als erledigt markieren: Embed grün, Antwort in den Thread, Thread archivieren."""
+        try:
+            ch = self.bot.get_channel(r["channel_id"]) or await self.bot.fetch_channel(r["channel_id"])
+            msg = await ch.fetch_message(r["msg_id"])
+            e = msg.embeds[0] if msg.embeds else discord.Embed(title=f"Meldung #{n}")
+            e.color = 0x2ECC71
+            e.title = (e.title or f"Meldung #{n}").replace("🚩", "✅", 1)
+            e.add_field(name=f"Erledigt von {r['done_by']}", value=r.get("answer") or "ohne Antwort", inline=False)
+            await msg.edit(embed=e)
+            thread = msg.thread or ch.get_thread(msg.id)
+            if thread:
+                await thread.send(f"✅ Erledigt von **{discord.utils.escape_markdown(r['done_by'])}** im Spiel"
+                                  + (f": {r['answer']}" if r.get("answer") else "."))
+                await thread.edit(archived=True)
+        except (discord.HTTPException, KeyError, IndexError) as e:
+            log.warning("Meldung #%s in Discord nicht aktualisiert: %s", n, e)
 
     # ---------- PvP / Heutiges Opfer ----------
     async def handle_pvp(self, ev):
@@ -385,6 +426,13 @@ class Extras:
         e.timestamp = discord.utils.utcnow()
         msg = await self.send(REPORT_CHANNEL_ID or self.admin_channel, embed=e, ping_admins=True)
         if msg:
+            self.store.data["reports"][str(n)] = {"player": player, "text": text[:500], "t": time.time(), "pos": list(pos) if pos else None,
+                                                   "channel_id": msg.channel.id, "msg_id": msg.id, "open": True}
+            reports = self.store.data["reports"]
+            if len(reports) > 300:      # alte, erledigte Meldungen vergessen
+                for k in sorted((k for k, v in reports.items() if not v.get("open")), key=int)[:len(reports) - 300]:
+                    del reports[k]
+            self.store.save()
             try:
                 await msg.create_thread(name=f"Meldung #{n} – {player}"[:90], auto_archive_duration=10080)
             except discord.HTTPException:

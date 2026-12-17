@@ -71,3 +71,15 @@ def weapon_name(weapon: str) -> str:
     if weapon == "hand":
         return "Faust"
     return weapon.replace("minecraft:", "").replace("_", " ")
+
+
+def reset_today(data: dict) -> str | None:
+    """Heutiges Opfer zurücksetzen (Test oder Fehler). Gibt den Namen zurück, der zurückgenommen wurde."""
+    name = data["victim_today"].get("name")
+    counts = data["victim_counts"]
+    if name and counts.get(name):
+        counts[name] -= 1
+        if not counts[name]:
+            del counts[name]
+    data["victim_today"] = {}
+    return name

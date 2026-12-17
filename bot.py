@@ -281,6 +281,7 @@ class MCBot(discord.Client):
     def end_session(self, name: str):
         start = self.sessions.pop(name, None)
         if start:
+            self.store.data.setdefault("last_seen", {})[name] = time.time()
             pt = self.store.data["playtime"]
             pt[name] = pt.get(name, 0) + (time.time() - start)
             self.store.save()

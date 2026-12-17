@@ -132,3 +132,21 @@ Dafür braucht der Server den kleinen Mod **PvPLog** aus dem Ordner [`pvplog-mod
 - Ab 0:00 Uhr wird, wer als Erstes von einem anderen Spieler getroffen wird, zum **Heutigen Opfer**. Der Bot verkündet das mit Ping im eingestellten Kanal (Panel → Einstellungen → Kanäle) und auf Wunsch im Spielchat.
 
 Gespeichert werden die Treffer der letzten 90 Tage (höchstens 20 000).
+
+## Admin-Befehle im Spiel: `/kb`
+
+Kommen mit dem PvPLog-Mod (ab Version 1.1.0). Nur für OPs, mit Tab-Vervollständigung. Andere Spieler sehen davon nichts.
+
+| Befehl | Was passiert |
+|---|---|
+| `/kb restart <Minuten> [Grund]` | Countdown im Chat und als Titel, Ankündigung in Discord, dann Neustart über Pterodactyl |
+| `/kb restart abbrechen` | Countdown stoppen |
+| `/kb ankuendigung <Text>` | Titel bei allen im Spiel und Nachricht im Discord-Kanal „Ankündigungen aus dem Spiel“ |
+| `/kb backup` | Backup über Pterodactyl |
+| `/kb seen <Spieler>` | Zuletzt online, Spielzeit, verknüpftes Discord-Konto |
+| `/kb meldungen` | Offene `!report`-Meldungen. Mit [TP] teleportierst du dich hin, mit [erledigt] schließt du sie. |
+| `/kb meldung <Nr> erledigt [Antwort]` | Meldung in Discord als erledigt markieren. Der Spieler bekommt die Antwort, auch wenn er gerade offline ist. |
+| `/kb ort <Name>` / `/kb ort loeschen <Name>` | Deine Position als Ort auf der Karte speichern oder löschen |
+| `/kb opfer reset` | Opfer des Tages zurücksetzen |
+
+Restart, Ankündigung, Backup und Opfer-Reset werden zusätzlich im Admin-Kanal protokolliert.
