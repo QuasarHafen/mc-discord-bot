@@ -3,6 +3,7 @@
 - Spielerprofile, Bestenlisten, Wochenrückblick
 - Server-Steuerung über Pterodactyl, automatischer Neustart, Crash-Bericht, Leistungswarnungen
 - Orte (mit Markern auf dem Kartenbild), Meldesystem (!report), Ledger-Abfrage
+- Umfragen, Verlosungen, Termine, Erinnerungen: siehe community.py
 """
 import asyncio
 import json
@@ -20,6 +21,7 @@ import psutil
 from discord import app_commands
 
 import admincmds
+import community
 import ledger
 import pvp
 import stats
@@ -136,6 +138,7 @@ class Extras:
         self._pvp_saved = 0.0
         self.tz = TZ
         self.kb = admincmds.AdminCommands(self)
+        self.community = community.Community(self)
 
     # ---------- Helfer ----------
     @property
@@ -211,6 +214,7 @@ class Extras:
         self.bot.add_dynamic_items(WhitelistButton)
         self.bot.loop.create_task(self.role_loop())
         self.bot.loop.create_task(self.recap_loop())
+        await self.community.start()
 
     # ---------- Ereignisse aus dem Server-Log ----------
     async def on_event(self, ev) -> bool:
@@ -221,6 +225,8 @@ class Extras:
                 return True
             if (m := REPORT_RE.match(ev.text)):
                 await self.handle_report(ev.player, m.group(1).strip())
+                return True
+            if ev.text.startswith("!") and await self.community.on_chat(ev.player, ev.text):
                 return True
         elif ev.kind == "crash":
             self.crash_at = time.time()

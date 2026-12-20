@@ -17,6 +17,7 @@ import settings
 
 settings.apply()   # Werte aus dem Webpanel haben Vorrang vor der .env
 
+import community  # noqa: E402
 import extras  # noqa: E402  (liest Einstellungen beim Import)
 import mapimg  # noqa: E402
 from mclog import LINE_RE, follow, parse_line
@@ -662,6 +663,7 @@ def is_admin(interaction: discord.Interaction) -> bool:
 
 admin_only = app_commands.check(is_admin)
 extras.register(bot.tree, lambda: bot.extras, admin_only)
+community.register(bot.tree, lambda: bot.extras.community if bot.extras else None, admin_only)
 
 
 @bot.tree.error

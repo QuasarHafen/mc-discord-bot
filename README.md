@@ -15,7 +15,7 @@ Sendet Infos von deinem Minecraft-Server in deinen Discord-Server.
 
 - Webpanel: Nachrichten und Embeds als Bot senden, bearbeiten und planen (Zugriff über Tailscale)
 
-**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`
+**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`, `/umfrage`, `/termin`, `/erinnerung`, `/wuerfeln`, `/muenze`, `/auswahl`
 **Admin-Befehle:** `/befehl`, `/whitelist`, `/say`
 
 ## Einrichtung
@@ -104,6 +104,17 @@ Im Spiel `!report TEXT` schreiben: Im Report-Kanal entsteht ein Thread mit Posit
 
 ### Ledger
 `/ledger x z [y] [radius] [tage]` (nur Admins): Wer hat an dieser Stelle in den letzten Tagen etwas abgebaut, platziert oder aus Kisten genommen.
+
+### Umfragen, Verlosungen, Termine, Erinnerungen
+- `/umfrage frage [antworten] [dauer] [mehrfachauswahl] [im_spiel]`: Antworten mit `;` trennen (leer = Ja/Nein, bis 10). Abgestimmt wird per Knopf, das Ergebnis steht live als Balken in der Nachricht. Ein zweiter Klick auf dieselbe Antwort nimmt die Stimme zurück. Am Ende antwortet der Bot mit dem Ergebnis. Beenden vorzeitig: Knopf 🔒 (nur wer sie gestartet hat oder Admins).
+  Mit `im_spiel` wird die Umfrage im Spielchat angekündigt (Antworten anklickbar) und man stimmt mit `!umfrage NR ANTWORT` ab. `!umfrage` zeigt alle laufenden. Verknüpfte Spieler zählen nur einmal, egal ob sie in Discord oder im Spiel abstimmen.
+- `/verlosung preis [dauer] [gewinner] [beschreibung] [nur_verknuepft]` (Admins): Knopf „Teilnehmen“, Auslosung zur eingestellten Zeit mit Ping der Gewinner, danach Knopf „Neu auslosen“.
+- `/termin titel wann [beschreibung] [ort] [erinnerung] [im_spiel]`: Knöpfe Dabei / Vielleicht / Nicht dabei / Absagen. Vor Beginn pingt der Bot alle, die zugesagt haben, und kündigt es im Spiel an. Im Spiel: `!termine`, `!dabei NR`, `!vielleicht NR`, `!absage NR`.
+- `/erinnerung neu wann text [privat]`, `/erinnerung liste`, `/erinnerung loeschen`
+- Zeitangaben: `20:00`, `20 Uhr`, `morgen 19:30`, `samstag 20 Uhr`, `24.12. 18:00`, `in 2h`, `45m`, `1d 12h`
+- Kleinkram: `/wuerfeln [2W20+3]`, `/muenze`, `/auswahl Nether; End; Mine`
+
+Alles läuft in dem Kanal, in dem der Befehl benutzt wird. Die Knöpfe funktionieren auch nach einem Neustart des Bots weiter. Beendete Umfragen, Verlosungen und Termine werden nach 30 Tagen aus `state.json` gelöscht.
 
 ### Wöchentlicher Mod-Bericht
 `tools/weekly-mod-report.sh` lässt Mod-Checker und Dependency-Checker laufen und schickt das Ergebnis per Webhook. Einrichtung steht oben in der Datei.
