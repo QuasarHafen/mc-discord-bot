@@ -544,7 +544,8 @@ function md(text) {
 
 
 /* ---------- Auswahl-Popup: gemeinsam für Listen und Erwähnungen ---------- */
-const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+// NFKD macht aus Zierschriften (𝗦𝗮𝗻𝘀 𝗕𝗼𝗹𝗱, 𝐁𝐨𝐥𝐝 …) normale Buchstaben; muss vor toLowerCase stehen
+const norm = s => String(s || "").normalize("NFKD").toLowerCase().replace(/[̀-ͯ]/g, "");
 function filterItems(items, q) {
   q = norm(q).replace(/^[#@]/, "");
   if (!q) return items;
@@ -982,8 +983,8 @@ async function loadLog() {
   renderLog();
 }
 function renderLog() {
-  const q = $("#logFilter").value.trim().toLowerCase();
-  const list = logItems.filter(l => !q || [l.action, l.channel, l.preview, l.who].join(" ").toLowerCase().includes(q));
+  const q = norm($("#logFilter").value.trim());
+  const list = logItems.filter(l => !q || norm([l.action, l.channel, l.preview, l.who].join(" ")).includes(q));
   $("#logList").innerHTML = list.length ? '<div class="log">' + list.map(l => `<div class="lrow">
       <time>${fmtTime(l.t)}</time>
       <div class="act">${esc(l.action)}<small>${l.channel ? "#" + esc(l.channel) + ", " : ""}${esc(l.who)}</small></div>
