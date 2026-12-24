@@ -91,7 +91,7 @@ Das Panel ist nur an 127.0.0.1 gebunden, also weder im Heimnetz noch über playi
 
 ### Bann-Auskunft
 `/bann [spieler]` zeigt, ob jemand gebannt ist, wie lange noch und wann der Bann endet. Ohne Namen gilt der verknüpfte Name. Die Antwort sieht nur, wer fragt. Den Grund sehen nur die Person selbst (verknüpft) und Admins.
-Gelesen wird die `banned-players.json` des Servers. Das normale `/ban` bannt immer dauerhaft, eine Restzeit gibt es nur bei Banns mit Ablaufdatum aus einer Tempban-Mod, die dort einträgt. IP-Banns und Banns in Velocity kennt der Befehl nicht.
+Gelesen werden die Banns von *fiw admin utils* (`/fiw ban`, `/fiw tempban`, `/fiw punish`, aus `config/fiw-admin/punishments.json`) und die `banned-players.json` von Minecraft. Gibt es beides, zählt der längere Bann. Das normale `/ban` bannt immer dauerhaft. IP-Banns und Banns in Velocity kennt der Befehl nicht.
 
 ### Server-Steuerung (Pterodactyl)
 - `/server` mit Status, Starten, Neustarten, Stoppen (mit Bestätigung) und Backup.

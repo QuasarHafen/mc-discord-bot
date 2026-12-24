@@ -771,7 +771,7 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
             return await interaction.response.send_message("Das ist kein gültiger Minecraft-Name.", ephemeral=True)
         mc_dir = ex().cfg["mc_dir"]
         try:
-            ban = bans.find_ban(mc_dir, name, stats.load_usercache(mc_dir))
+            ban = bans.find_ban(mc_dir, ex().cfg["fiw_dir"], name, stats.load_usercache(mc_dir))
         except (OSError, ValueError) as e:
             log.warning("Bannliste nicht lesbar: %s", e)
             return await interaction.response.send_message(

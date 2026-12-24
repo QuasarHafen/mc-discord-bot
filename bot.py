@@ -240,7 +240,7 @@ class MCBot(discord.Client):
     # ---------- Grundgerüst ----------
     async def setup_hook(self):
         self.extras = extras.Extras(self, rcon, {
-            "mc_dir": MC_DIR, "world_name": WORLD_NAME, "guild_id": GUILD_ID,
+            "mc_dir": MC_DIR, "fiw_dir": MAINT_DIR, "world_name": WORLD_NAME, "guild_id": GUILD_ID,
             "event_channel_id": EVENT_CHANNEL_ID, "admin_role_id": ADMIN_ROLE_ID,
             "map_public_url": MAP_PUBLIC_URL, "map_id": self.map_id, "playtime_hide": PLAYTIME_HIDE,
             "fmt_duration": fmt_duration, "is_admin": lambda i: is_admin(i)})
