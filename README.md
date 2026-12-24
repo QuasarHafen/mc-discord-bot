@@ -15,7 +15,7 @@ Sendet Infos von deinem Minecraft-Server in deinen Discord-Server.
 
 - Webpanel: Nachrichten und Embeds als Bot senden, bearbeiten und planen (Zugriff über Tailscale)
 
-**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`, `/umfrage`, `/termin`, `/erinnerung`, `/wuerfeln`, `/muenze`, `/auswahl`
+**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`, `/bann [spieler]`, `/umfrage`, `/termin`, `/erinnerung`, `/wuerfeln`, `/muenze`, `/auswahl`
 **Admin-Befehle:** `/befehl`, `/whitelist`, `/say`
 
 ## Einrichtung
@@ -88,6 +88,10 @@ Das Panel ist nur an 127.0.0.1 gebunden, also weder im Heimnetz noch über playi
 - `/profil [spieler]`: Spielzeit, dabei seit, zuletzt online, Tode, Mobs, Advancements, Strecke, Abbau, Diamanten.
 - `/bestenliste KATEGORIE`: Top 10 für Spielzeit, Tode, Mobs, Diamanten, Strecke, Abbau, Sprünge, Advancements.
 - Wochenrückblick jeden `RECAP_DAY` um `RECAP_HOUR` Uhr. Der erste kommt eine Woche nach dem ersten Start. Vorschau für Admins: `/rueckblick`.
+
+### Bann-Auskunft
+`/bann [spieler]` zeigt, ob jemand gebannt ist, wie lange noch und wann der Bann endet. Ohne Namen gilt der verknüpfte Name. Die Antwort sieht nur, wer fragt. Den Grund sehen nur die Person selbst (verknüpft) und Admins.
+Gelesen wird die `banned-players.json` des Servers. Das normale `/ban` bannt immer dauerhaft, eine Restzeit gibt es nur bei Banns mit Ablaufdatum aus einer Tempban-Mod, die dort einträgt. IP-Banns und Banns in Velocity kennt der Befehl nicht.
 
 ### Server-Steuerung (Pterodactyl)
 - `/server` mit Status, Starten, Neustarten, Stoppen (mit Bestätigung) und Backup.

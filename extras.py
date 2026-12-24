@@ -21,6 +21,7 @@ import psutil
 from discord import app_commands
 
 import admincmds
+import bans
 import community
 import ledger
 import pvp
@@ -756,6 +757,44 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
             e.set_footer(text="Mit Discord verknüpft")
             e.description = f"Discord: <@{link['discord']}>"
         await interaction.followup.send(embed=e, allowed_mentions=discord.AllowedMentions.none())
+
+    # --- Bann-Auskunft ---
+    @tree.command(name="bann", description="Zeigt, ob und wie lange du noch vom Minecraft-Server gebannt bist")
+    @app_commands.describe(spieler="Minecraft-Name (leer = dein verknüpfter Name)")
+    async def cmd_ban(interaction: discord.Interaction, spieler: str | None = None):
+        own = ex().link_of_user(interaction.user.id)
+        name = (spieler or own or "").strip()
+        if not name:
+            return await interaction.response.send_message(
+                "Gib deinen Minecraft-Namen an: `/bann spieler:DeinName`", ephemeral=True)
+        if not re.fullmatch(r"\.?\w{3,16}", name):
+            return await interaction.response.send_message("Das ist kein gültiger Minecraft-Name.", ephemeral=True)
+        mc_dir = ex().cfg["mc_dir"]
+        try:
+            ban = bans.find_ban(mc_dir, name, stats.load_usercache(mc_dir))
+        except (OSError, ValueError) as e:
+            log.warning("Bannliste nicht lesbar: %s", e)
+            return await interaction.response.send_message(
+                "❌ Die Bannliste ist gerade nicht lesbar. Frag bitte das Team.", ephemeral=True)
+        shown = discord.utils.escape_markdown(name)
+        if not ban:
+            return await interaction.response.send_message(f"✅ **{shown}** ist nicht gebannt.", ephemeral=True)
+        e = discord.Embed(title="🔨 Gebannt", color=0xE74C3C, description=f"**{shown}** ist vom Server gebannt.")
+        if ban["expires"]:
+            # aufrunden, damit nie "0 Min" dasteht
+            rest = ex().fmt_duration(ban["expires"] - time.time() + 59)
+            e.add_field(name="Noch", value=rest)
+            e.add_field(name="Endet", value=f"<t:{int(ban['expires'])}:f>\n<t:{int(ban['expires'])}:R>")
+        elif ban["expires_raw"]:
+            e.add_field(name="Endet", value=discord.utils.escape_markdown(ban["expires_raw"])[:200])
+        else:
+            e.add_field(name="Dauer", value="dauerhaft")
+        if ban["created"]:
+            e.add_field(name="Gebannt seit", value=f"<t:{int(ban['created'])}:f>")
+        # Den Grund sehen nur die Person selbst und Admins
+        if ban["reason"] and (ex().cfg["is_admin"](interaction) or (own and own.lower() == name.lower())):
+            e.add_field(name="Grund", value=discord.utils.escape_markdown(ban["reason"])[:1024], inline=False)
+        await interaction.response.send_message(embed=e, ephemeral=True)
 
     @tree.command(name="bestenliste", description="Top 10 in einer Kategorie")
     @app_commands.choices(kategorie=[app_commands.Choice(name=v[0], value=k) for k, v in stats.CATEGORIES.items()])
