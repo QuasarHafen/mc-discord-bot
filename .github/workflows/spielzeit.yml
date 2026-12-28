@@ -1,0 +1,46 @@
+name: Spielzeit-Mod bauen
+
+on:
+  push:
+    paths: ["spielzeit-mod/**", ".github/workflows/spielzeit.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: spielzeit-mod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Bauen
+        run: chmod +x gradlew && ./gradlew build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: krieseplaytime
+          path: spielzeit-mod/build/libs/krieseplaytime-*.jar
+          if-no-files-found: error
+      - name: Starttest auf einem echten Server
+        run: |
+          mkdir -p run/world/players/stats && cd run
+          echo "eula=true" > eula.txt
+          echo '[{"name":"Anna","uuid":"00000000-0000-0000-0000-0000000000a1"}]' > usercache.json
+          echo '{"stats":{"minecraft:custom":{"minecraft:play_time":144000}}}' > world/players/stats/00000000-0000-0000-0000-0000000000a1.json
+          mkfifo in && cd ..
+          sleep 900 > run/in &
+          timeout 900 ./gradlew runServer --no-daemon < run/in > server.log 2>&1 &
+          for i in $(seq 160); do grep -q 'Done (' server.log && break; sleep 5; done
+          echo "spielzeit top" > run/in; sleep 2
+          echo "spielzeit Anna" > run/in; sleep 2
+          echo "stop" > run/in
+          for i in $(seq 24); do grep -q 'BUILD ' server.log && break; sleep 5; done
+          tail -60 server.log
+          cat run/playtime/playtime.json
+          grep -q 'KriesePlaytime aktiv: 1 Spieler' server.log
+          grep -q '1. Anna 2 Std 0 Min' server.log
+          grep -q '"total":7200000' run/playtime/playtime.json

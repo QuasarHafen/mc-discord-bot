@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "krieseplaytime",
+  "version": "${version}",
+  "name": "KriesePlaytime",
+  "description": "Zählt Spielzeit, AFK-Zeit, Tage und Sitzungen pro Spieler und stellt sie dem Kriese-Discord-Bot bereit. Nur serverseitig.",
+  "authors": ["QuasarHafen"],
+  "contact": { "sources": "https://github.com/QuasarHafen/mc-discord-bot/tree/main/spielzeit-mod" },
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["dev.quasarhafen.spielzeit.KriesePlaytime"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "~26.3",
+    "fabric-api": "*"
+  }
+}

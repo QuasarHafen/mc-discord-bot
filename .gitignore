@@ -6,3 +6,6 @@ __pycache__/
 *.zip
 pvplog-mod/build/
 pvplog-mod/.gradle/
+spielzeit-mod/build/
+spielzeit-mod/.gradle/
+spielzeit-mod/run/

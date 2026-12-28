@@ -185,14 +185,16 @@ class Extras:
 
     def all_stats(self) -> dict[str, stats.PlayerStats]:
         if time.time() - self._stats_at > 60:
-            self._stats_cache = stats.read_all(self.mc_dir, self.world, set(self.bot.sessions))
+            self._stats_cache = stats.read_all(self.mc_dir, self.world, set(self.bot.sessions),
+                                               self.cfg["playtime_without_afk"])
             self._stats_at = time.time()
         return self._stats_cache
 
     async def all_stats_async(self) -> dict[str, stats.PlayerStats]:
         if time.time() - self._stats_at > 60:
             self._stats_cache = await asyncio.to_thread(
-                stats.read_all, self.mc_dir, self.world, set(self.bot.sessions))
+                stats.read_all, self.mc_dir, self.world, set(self.bot.sessions),
+                self.cfg["playtime_without_afk"])
             self._stats_at = time.time()
         return self._stats_cache
 
@@ -742,6 +744,9 @@ def register(tree: app_commands.CommandTree, ex_getter, admin_only):
         e = discord.Embed(title=f"{'🟢' if online else '⚪'} {p.name}", color=0x2ECC71 if online else 0x95A5A6)
         e.set_thumbnail(url=f"https://mc-heads.net/avatar/{p.uuid}/100")
         e.add_field(name="Spielzeit", value=fd(ex().bot.total_playtime(p.name)))
+        tracked = ex().bot.tracked(p.name)
+        if tracked and tracked.afk >= 60:
+            e.add_field(name="Davon AFK", value=fd(tracked.afk))
         if p.first_join:
             e.add_field(name="Dabei seit", value=f"<t:{int(p.first_join)}:D>")
         e.add_field(name="Zuletzt online", value="jetzt" if online else

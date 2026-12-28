@@ -60,6 +60,9 @@ GROUPS = [
         dict(key="VICTIM_GAME", type="bool", label="„Heutiges Opfer“ auch im Spielchat verkünden", default="true"),
         dict(key="PLAYTIME_HIDE", type="names", label="In Ranglisten ausblenden",
              help="Minecraft-Namen, kommagetrennt."),
+        dict(key="PLAYTIME_WITHOUT_AFK", type="bool", default="false",
+             label="AFK-Zeit nicht als Spielzeit zählen (Ranglisten, Rollen, Wochenrückblick)",
+             help="Braucht die Mod KriesePlaytime. Bereits vergebene Rollen können dadurch wegfallen."),
     ]),
     ("Wochenrückblick", "", [
         dict(key="RECAP_DAY", type="weekday", label="Wochentag", default="6"),

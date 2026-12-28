@@ -20,6 +20,7 @@ settings.apply()   # Werte aus dem Webpanel haben Vorrang vor der .env
 import community  # noqa: E402
 import extras  # noqa: E402  (liest Einstellungen beim Import)
 import mapimg  # noqa: E402
+import playtime  # noqa: E402
 from mclog import LINE_RE, follow, parse_line
 from rcon import Rcon, RconError, parse_list, parse_mspt, valid_name
 
@@ -60,6 +61,7 @@ MAP_INTERVAL = int(os.getenv("MAP_INTERVAL", "900"))
 MAP_MAX_PX = int(os.getenv("MAP_MAX_PX", "2048"))
 
 # Spieler, die in /spielzeit nicht auftauchen sollen (kommagetrennt)
+PLAYTIME_WITHOUT_AFK = os.getenv("PLAYTIME_WITHOUT_AFK", "").strip().lower() in ("1", "true", "yes", "ja")
 PLAYTIME_HIDE = {n.strip().lower() for n in os.getenv("PLAYTIME_HIDE", "").split(",") if n.strip()}
 
 MAINT_DIR = MC_DIR / os.getenv("MAINTENANCE_DIR", "config/fiw-admin")
@@ -225,6 +227,8 @@ class MCBot(discord.Client):
         self.synced_once = False               # erster Abgleich nach dem Start meldet nichts
         self.vanilla_pt: dict[str, float] = {}
         self.vanilla_pt_at = 0.0
+        self.tracked_cache: dict[str, playtime.Entry] = {}
+        self.tracked_at = 0.0
         self.online = None                     # None = noch unbekannt
         self.online_since = None
         self.announced_stop = False
@@ -243,6 +247,7 @@ class MCBot(discord.Client):
             "mc_dir": MC_DIR, "fiw_dir": MAINT_DIR, "world_name": WORLD_NAME, "guild_id": GUILD_ID,
             "event_channel_id": EVENT_CHANNEL_ID, "admin_role_id": ADMIN_ROLE_ID,
             "map_public_url": MAP_PUBLIC_URL, "map_id": self.map_id, "playtime_hide": PLAYTIME_HIDE,
+            "playtime_without_afk": PLAYTIME_WITHOUT_AFK,
             "fmt_duration": fmt_duration, "is_admin": lambda i: is_admin(i)})
         await self.extras.start()
         self.tree.copy_global_to(guild=GUILD)
@@ -276,8 +281,13 @@ class MCBot(discord.Client):
 
     # ---------- Spielzeit ----------
     def start_session(self, name: str):
-        if valid_name(name):
-            self.sessions.setdefault(name, time.time())
+        if valid_name(name) and name not in self.sessions:
+            # Nach einem Bot-Neustart kennt die Mod den echten Beginn der Sitzung. Bei einem
+            # schnellen Reconnect kann dort kurz noch die alte stehen, die zählt dann nicht.
+            e = self.tracked(name)
+            left = self.store.data.get("last_seen", {}).get(name, 0)
+            known = e.session.start if e and e.session else 0
+            self.sessions[name] = known if known > left else time.time()
 
     def end_session(self, name: str):
         start = self.sessions.pop(name, None)
@@ -311,9 +321,19 @@ class MCBot(discord.Client):
         if "leave" in ANNOUNCE:
             await self.send_event(f"➖ **{name}** hat den Server verlassen (Sitzung: {fmt_duration(played)})")
 
+    def tracked_all(self) -> dict[str, playtime.Entry]:
+        """Daten der Mod KriesePlaytime nach Spielername, höchstens alle 10 Sekunden neu gelesen."""
+        if time.time() - self.tracked_at > 10:
+            self.tracked_cache = {e.name: e for e in playtime.load(MC_DIR).values()}
+            self.tracked_at = time.time()
+        return self.tracked_cache
+
+    def tracked(self, name: str) -> playtime.Entry | None:
+        return self.tracked_all().get(name)
+
     def vanilla_playtimes(self) -> dict[str, float]:
-        """Spielzeit aus ChatMod (bevorzugt, gleicher Wert wie im Spiel), sonst aus den
-        Minecraft-Statistiken. Höchstens alle 30 Sekunden neu eingelesen."""
+        """Spielzeit aus ChatMod, sonst aus den Minecraft-Statistiken (nur, wenn die Mod
+        KriesePlaytime den Spieler nicht kennt). Höchstens alle 30 Sekunden neu eingelesen."""
         if time.time() - self.vanilla_pt_at > 30:
             self.vanilla_pt = (read_chatmod_playtimes(set(self.sessions))
                                or read_vanilla_playtimes())
@@ -321,10 +341,13 @@ class MCBot(discord.Client):
         return self.vanilla_pt
 
     def playtime_names(self) -> set[str]:
-        names = set(self.vanilla_playtimes()) | set(self.store.data["playtime"]) | set(self.sessions)
+        names = set(self.tracked_all()) | set(self.vanilla_playtimes()) | set(self.store.data["playtime"]) | set(self.sessions)
         return {n for n in names if n.lower() not in PLAYTIME_HIDE}
 
     def total_playtime(self, name: str) -> float:
+        tracked = self.tracked(name)
+        if tracked:
+            return tracked.period(0, PLAYTIME_WITHOUT_AFK)
         external = self.vanilla_playtimes().get(name)
         if external is not None:
             return external
@@ -696,29 +719,71 @@ async def cmd_spieler(interaction: discord.Interaction):
     players = info.get("players", [])
     if not players:
         return await interaction.followup.send("Niemand online. 🌙")
-    lines = [f"• **{discord.utils.escape_markdown(p)}** – seit "
-             f"{fmt_duration(time.time() - bot.sessions.get(p, time.time()))}" for p in players]
+    lines = []
+    for p in players:
+        e = bot.tracked(p)
+        start = e.session.start if e and e.session else bot.sessions.get(p, time.time())
+        lines.append(f"• **{discord.utils.escape_markdown(p)}** – seit {fmt_duration(time.time() - start)}"
+                     + (" 💤 AFK" if e and e.session and e.session.is_afk else ""))
     await interaction.followup.send(f"**{len(players)} online:**\n" + "\n".join(lines))
 
 
+def playtime_embed(e: playtime.Entry) -> discord.Embed:
+    """Ausführliche Spielzeit eines Spielers aus der Mod KriesePlaytime."""
+    def both(total: float, afk: float) -> str:
+        return fmt_duration(total) + (f"\n-# davon AFK {fmt_duration(afk)}" if afk >= 60 else "")
+
+    embed = discord.Embed(title=f"⏱️ {discord.utils.escape_markdown(e.name)}",
+                          color=0x2ECC71 if e.session else 0x95A5A6)
+    embed.set_thumbnail(url=f"https://mc-heads.net/avatar/{e.uuid}/100")
+    for key, label in (("gesamt", "Insgesamt"), ("heute", "Heute"), ("woche", "7 Tage"), ("monat", "30 Tage")):
+        days = playtime.PERIODS[key][1]
+        total = e.period(days)
+        embed.add_field(name=label, value=both(total, total - e.period(days, without_afk=True)))
+    if e.session:
+        embed.add_field(name="Aktuelle Sitzung" + (" 💤 AFK" if e.session.is_afk else ""),
+                        value=both(e.session.total, e.session.afk))
+    else:
+        embed.add_field(name="Zuletzt online", value=f"<t:{int(e.last_seen)}:R>" if e.last_seen else "?")
+        if e.sessions:
+            embed.add_field(name="Letzte Sitzung", value=both(e.sessions[-1].total, e.sessions[-1].afk))
+    if e.first_join:
+        embed.add_field(name="Dabei seit", value=f"<t:{int(e.first_join)}:D>")
+    return embed
+
+
 @bot.tree.command(name="spielzeit", description="Spielzeit eines Spielers oder die Bestenliste")
-@app_commands.describe(spieler="Minecraft-Name (leer = Top 10)")
-async def cmd_spielzeit(interaction: discord.Interaction, spieler: str | None = None):
-    names = bot.playtime_names()
+@app_commands.describe(spieler="Minecraft-Name (leer = Top 10)", zeitraum="Nur für die Top 10")
+@app_commands.choices(zeitraum=[app_commands.Choice(name=label, value=key)
+                                for key, (label, _) in playtime.PERIODS.items()])
+async def cmd_spielzeit(interaction: discord.Interaction, spieler: str | None = None,
+                        zeitraum: app_commands.Choice[str] | None = None):
+    esc = discord.utils.escape_markdown
     if spieler:
-        match = next((n for n in names if n.lower() == spieler.lower()), None)
+        match = next((n for n in bot.playtime_names() if n.lower() == spieler.strip().lower()), None)
         if not match:
-            return await interaction.response.send_message(f"Keine Spielzeit für **{spieler}** erfasst.")
+            return await interaction.response.send_message(f"Keine Spielzeit für **{esc(spieler)}** erfasst.",
+                                                           allowed_mentions=discord.AllowedMentions.none())
+        entry = bot.tracked(match)
+        if entry:
+            return await interaction.response.send_message(embed=playtime_embed(entry))
         return await interaction.response.send_message(
-            f"⏱️ **{match}** hat insgesamt **{fmt_duration(bot.total_playtime(match))}** gespielt.")
-    top = sorted((n for n in names if bot.total_playtime(n) >= 60),
-                 key=bot.total_playtime, reverse=True)[:10]
+            f"⏱️ **{esc(match)}** hat insgesamt **{fmt_duration(bot.total_playtime(match))}** gespielt.")
+    label, days = playtime.PERIODS[zeitraum.value if zeitraum else "gesamt"]
+    if days:
+        if not bot.tracked_all():
+            return await interaction.response.send_message(
+                "Zeiträume gibt es nur mit der Mod KriesePlaytime auf dem Server.", ephemeral=True)
+        times = {n: e.period(days, PLAYTIME_WITHOUT_AFK) for n, e in bot.tracked_all().items()
+                 if n.lower() not in PLAYTIME_HIDE}
+    else:
+        times = {n: bot.total_playtime(n) for n in bot.playtime_names()}
+    top = sorted((n for n, t in times.items() if t >= 60), key=times.get, reverse=True)[:10]
     if not top:
         return await interaction.response.send_message("Noch keine Spielzeiten erfasst.")
     medals = ["🥇", "🥈", "🥉"] + ["▫️"] * 7
-    lines = [f"{medals[i]} **{discord.utils.escape_markdown(n)}** – {fmt_duration(bot.total_playtime(n))}"
-             for i, n in enumerate(top)]
-    await interaction.response.send_message("**Spielzeit-Bestenliste**\n" + "\n".join(lines))
+    lines = [f"{medals[i]} **{esc(n)}** – {fmt_duration(times[n])}" for i, n in enumerate(top)]
+    await interaction.response.send_message(f"**Spielzeit-Bestenliste** ({label})\n" + "\n".join(lines))
 
 
 @bot.tree.command(name="karte", description="Aktualisiert die Serverkarte im Karten-Kanal")

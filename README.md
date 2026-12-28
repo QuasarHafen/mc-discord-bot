@@ -7,7 +7,7 @@ Sendet Infos von deinem Minecraft-Server in deinen Discord-Server.
 **Automatisch**
 - Live-Statusnachricht (wird jede Minute bearbeitet): online/offline, Spielerliste, TPS, Uptime, CPU/RAM vom Host, Weltgröße
 - Meldungen: Beitritt/Verlassen (mit Sitzungsdauer), Tode, Advancements, Serverstart, Herunterfahren, Absturz, „nicht erreichbar“
-- Spielzeit-Tracking pro Spieler
+- Spielzeit-Tracking pro Spieler, mit der Mod [KriesePlaytime](spielzeit-mod) auch AFK-Zeit, Tage und Sitzungen
 - Wartungsmodus von *fiw admin utils*: Statusnachricht zeigt „🛠️ Wartungsarbeiten“ mit dem Wartungstext, Meldungen bei Beginn, Ende und Countdown
 - Optional: Chat-Brücke Minecraft ↔ Discord (`CHAT_CHANNEL_ID` setzen und im Developer Portal unter **Bot** den **Message Content Intent** einschalten)
 
@@ -15,7 +15,7 @@ Sendet Infos von deinem Minecraft-Server in deinen Discord-Server.
 
 - Webpanel: Nachrichten und Embeds als Bot senden, bearbeiten und planen (Zugriff über Tailscale)
 
-**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler]`, `/tps`, `/karte`, `/bann [spieler]`, `/umfrage`, `/termin`, `/erinnerung`, `/wuerfeln`, `/muenze`, `/auswahl`
+**Slash-Befehle für alle:** `/status`, `/spieler`, `/spielzeit [spieler] [zeitraum]`, `/tps`, `/karte`, `/bann [spieler]`, `/umfrage`, `/termin`, `/erinnerung`, `/wuerfeln`, `/muenze`, `/auswahl`
 **Admin-Befehle:** `/befehl`, `/whitelist`, `/say`
 
 ## Einrichtung
@@ -137,6 +137,18 @@ Die Werte liegen in `data/settings.json` (Rechte 600) und haben Vorrang vor der 
 **Panel-Einstellungen verwerfen** löscht die Datei. Danach gilt wieder nur die `.env`.
 
 In der `.env` bleiben nur `DISCORD_TOKEN`, `GUILD_ID` und `PANEL_PASSWORD`. Die stehen dort bewusst: Ohne sie kann das Panel gar nicht erst starten.
+
+## Spielzeit mit der Mod KriesePlaytime
+
+Die Mod aus dem Ordner [`spielzeit-mod/`](spielzeit-mod) zählt auf dem Server mit, der Bot liest ihre Datei `playtime/playtime.json`. Die fertige Jar gibt es unter **Actions → Spielzeit-Mod bauen → Artifacts**.
+
+- `/spielzeit spieler:NAME`: insgesamt, heute, 7 Tage, 30 Tage, aktuelle oder letzte Sitzung, jeweils mit AFK-Anteil
+- `/spielzeit zeitraum:…`: Top 10 insgesamt, heute, 7 oder 30 Tage
+- `/spieler` zeigt 💤 bei AFK und stimmt auch nach einem Bot-Neustart
+- `/profil`, `/bestenliste`, Wochenrückblick, `/kb seen` und die Spielzeit-Rollen nutzen dieselben Werte
+- Panel → Einstellungen → **AFK-Zeit nicht als Spielzeit zählen** (Standard: aus)
+
+Ohne die Mod nutzt der Bot wie bisher ChatMod oder die Minecraft-Statistiken. Entfernst du die Mod wieder, benenne auch den Ordner `playtime` um, sonst bleiben die Werte stehen.
 
 ## PvP-Protokoll und „Heutiges Opfer“
 
