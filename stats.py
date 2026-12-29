@@ -114,7 +114,7 @@ def read_all(mc_dir: Path, world_name: str, online: set[str] | None = None,
     tracked = ptmod.load(mc_dir)
     world = mc_dir / world_name
     # Die usercache.json vergisst Spieler nach einem Monat, die Mod nicht
-    names = {u: e.name for u, e in tracked.items()} | load_usercache(mc_dir)
+    names = load_usercache(mc_dir) | {u: e.name for u, e in tracked.items()}
     stats_dir = _first_dir(world / "players" / "stats", world / "stats")
     adv_dir = _first_dir(world / "players" / "advancements", world / "advancements")
     chatmod = _read_json(world / "chatmod_playerdata.json") or {}

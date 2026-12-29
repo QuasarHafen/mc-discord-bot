@@ -341,7 +341,10 @@ class MCBot(discord.Client):
         return self.vanilla_pt
 
     def playtime_names(self) -> set[str]:
-        names = set(self.tracked_all()) | set(self.vanilla_playtimes()) | set(self.store.data["playtime"]) | set(self.sessions)
+        names = set(self.tracked_all())
+        if not names:
+            # Nur ohne die Mod: Diese Quellen kennen nach einer Umbenennung noch den alten Namen
+            names = set(self.vanilla_playtimes()) | set(self.store.data["playtime"]) | set(self.sessions)
         return {n for n in names if n.lower() not in PLAYTIME_HIDE}
 
     def total_playtime(self, name: str) -> float:
